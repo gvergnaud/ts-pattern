@@ -1288,7 +1288,7 @@ const output = match(input)
   .with(
     {
       author: P.select('author', { age: P.number.gt(18) }),
-      content: P.select(),
+      content: P.select('content'),
     },
     ({ author, content }) => author // author: User, content: Post
   )
