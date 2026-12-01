@@ -342,13 +342,16 @@ type InvertPatternForExcludeInternal<p, i, empty = never> =
             >
           : empty;
         record: subpattern extends [infer pk, infer pv]
-          ? Record<
-              Extract<
-                InvertPatternForExcludeInternal<pk, RecordKey<i>, empty>,
-                PropertyKey
-              >,
-              InvertPatternForExcludeInternal<pv, RecordValue<i>, empty>
-            >
+          ? i extends readonly any[]
+            ? // P.record never matches arrays at runtime
+              empty
+            : Record<
+                Extract<
+                  InvertPatternForExcludeInternal<pk, RecordKey<i>, empty>,
+                  PropertyKey
+                >,
+                InvertPatternForExcludeInternal<pv, RecordValue<i>, empty>
+              >
           : empty;
         map: subpattern extends [infer pk, infer pv]
           ? i extends Map<infer ik, infer iv>
