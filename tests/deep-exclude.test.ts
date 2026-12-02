@@ -280,6 +280,34 @@ describe('DeepExclude', () => {
       ];
     });
 
+    it('should conservatively keep unsupported array shapes', () => {
+      type TailInput = [number, ...number[], number];
+      type LongTuple = [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ];
+
+      type cases = [
+        Expect<Equal<DeepExclude<TailInput, [number, number]>, TailInput>>,
+        Expect<
+          Equal<
+            DeepExclude<Readonly<TailInput>, readonly [number, number]>,
+            Readonly<TailInput>
+          >
+        >,
+        DeepExclude<string[], LongTuple>
+      ];
+    });
+
     it('should only exclude if the pattern really matches', () => {
       type res1 = DeepExclude<number[], [string, ...number[]]>;
       type test1 = Expect<Equal<res1, number[]>>;

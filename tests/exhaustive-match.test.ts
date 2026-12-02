@@ -1051,6 +1051,18 @@ describe('exhaustive()', () => {
         .exhaustive();
 
     expect(() => missingPair(['a', 'b'])).toThrow(NonExhaustiveError);
+
+    const missingTriple = (input: [number, ...number[], number]) =>
+      match(input)
+        .with([P.number, P.number], () => 2)
+        .with(
+          [P.number, P.number, P.number, ...P.array(P.number), P.number],
+          () => 4
+        )
+        // @ts-expect-error three-element arrays are not handled
+        .exhaustive();
+
+    expect(() => missingTriple([1, 2, 3])).toThrow(NonExhaustiveError);
   });
 
   describe('issue #278: should support exhaustive check on optional property', () => {

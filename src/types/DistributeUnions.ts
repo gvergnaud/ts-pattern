@@ -12,6 +12,8 @@ import type {
   MaybeAddReadonly,
   IsStrictArray,
   IsFixedSizeTuple,
+  Drop,
+  Iterator,
 } from './helpers';
 import { IsMatching } from './IsMatching';
 
@@ -161,19 +163,23 @@ export type FindUnions<
       ? IsFixedSizeTuple<Extract<a, readonly any[]>> extends false
         ? p extends readonly [any, ...any]
           ? IsFixedSizeTuple<Extract<p, readonly any[]>> extends true
-            ? [
-                ArrayToVariadicUnion<a, p> extends infer aUnion
-                  ? {
-                      cases: aUnion extends any
-                        ? {
-                            value: aUnion;
-                            subUnions: [];
-                          }
-                        : never;
-                      path: path;
-                    }
-                  : never
-              ]
+            ? IsHeadSplittableArray<Extract<a, readonly any[]>> extends true
+              ? Drop<Extract<p, readonly any[]>, Iterator<10>> extends []
+                ? [
+                    ArrayToVariadicUnion<a, p> extends infer aUnion
+                      ? {
+                          cases: aUnion extends any
+                            ? {
+                                value: aUnion;
+                                subUnions: [];
+                              }
+                            : never;
+                          path: path;
+                        }
+                      : never
+                  ]
+                : []
+              : []
             : []
           : []
         : []
@@ -190,6 +196,15 @@ export type FindUnions<
       }>
     >
   : [];
+
+type IsHeadSplittableArray<input extends readonly any[]> =
+  IsStrictArray<input> extends true
+    ? true
+    : input extends readonly [...any, any]
+    ? false
+    : input extends readonly [any, ...infer tail]
+    ? IsHeadSplittableArray<tail>
+    : false;
 
 type ArrayPrefixBase<input extends readonly any[], prefix extends any[]> =
   | prefix
@@ -224,7 +239,13 @@ type ArrayToVariadicUnionFallback<input, excluded> =
 export type ArrayToVariadicUnion<input, excluded> = MaybeAddReadonly<
   excluded extends readonly [any, ...any]
     ? IsFixedSizeTuple<Extract<excluded, readonly any[]>> extends true
-      ? ArrayPrefixUnion<Extract<input, readonly any[]>, excluded>
+      ? IsHeadSplittableArray<Extract<input, readonly any[]>> extends true
+        ? Drop<Extract<excluded, readonly any[]>, Iterator<10>> extends []
+          ? ArrayPrefixUnion<Extract<input, readonly any[]>, excluded>
+          : IsStrictArray<Extract<input, readonly any[]>> extends true
+          ? ArrayToVariadicUnionFallback<input, excluded>
+          : never
+        : never
       : ArrayToVariadicUnionFallback<input, excluded>
     : ArrayToVariadicUnionFallback<input, excluded>,
   IsReadonlyArray<input>
