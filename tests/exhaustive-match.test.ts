@@ -1029,6 +1029,30 @@ describe('exhaustive()', () => {
       .exhaustive();
   });
 
+  it('issue #322: should exhaustively match arrays by their length', () => {
+    const byLength = (input: readonly string[]) =>
+      match(input)
+        .with([], () => 0)
+        .with([P.string], () => 1)
+        .with([P.string, P.string], () => 2)
+        .with([P.string, P.string, ...P.array(P.string)], () => 3)
+        .exhaustive();
+
+    expect([[], ['a'], ['a', 'b'], ['a', 'b', 'c', 'd']].map(byLength)).toEqual(
+      [0, 1, 2, 3]
+    );
+
+    const missingPair = (input: string[]) =>
+      match(input)
+        .with([], () => 0)
+        .with([P.string], () => 1)
+        .with([P.string, P.string, P.string, ...P.array(P.string)], () => 3)
+        // @ts-expect-error two-element arrays are not handled
+        .exhaustive();
+
+    expect(() => missingPair(['a', 'b'])).toThrow(NonExhaustiveError);
+  });
+
   describe('issue #278: should support exhaustive check on optional property', () => {
     // https://github.com/gvergnaud/ts-pattern/issues/278
 

@@ -257,6 +257,29 @@ describe('DeepExclude', () => {
       type test4 = Expect<Equal<res4, never>>;
     });
 
+    it('should exclude fixed lengths from arrays and variadic tuples', () => {
+      type cases = [
+        Expect<
+          Equal<
+            DeepExclude<string[], [string, string]>,
+            [] | [string] | [string, string, string, ...string[]]
+          >
+        >,
+        Expect<
+          Equal<
+            DeepExclude<[number, ...string[]], [number]>,
+            [number, string, ...string[]]
+          >
+        >,
+        Expect<
+          Equal<
+            DeepExclude<readonly string[], readonly [string]>,
+            readonly [] | readonly [string, string, ...string[]]
+          >
+        >
+      ];
+    });
+
     it('should only exclude if the pattern really matches', () => {
       type res1 = DeepExclude<number[], [string, ...number[]]>;
       type test1 = Expect<Equal<res1, number[]>>;
