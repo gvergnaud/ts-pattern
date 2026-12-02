@@ -1,4 +1,4 @@
-import type { Override } from './Pattern';
+import type { GuardIntersection, GuardValueWrapper, Override } from './Pattern';
 import type {
   BuiltInObjects,
   Compute,
@@ -11,12 +11,27 @@ import type {
   ValueOf,
 } from './helpers';
 
-export type ExtractPreciseValue<a, b> = b extends Override<infer b1>
+type ReduceExtractPreciseValue<
+  a,
+  bs extends readonly any[]
+> = bs extends readonly [infer b, ...infer tail]
+  ? ReduceExtractPreciseValue<ExtractPreciseValue<a, b>, tail>
+  : a;
+
+export type ExtractPreciseValue<a, b> = 0 extends 1 & b
+  ? // inlining IsAny for perf
+    a
+  : b extends Override<infer b1>
   ? b1
+  : b extends GuardValueWrapper<infer b1>
+  ? 0 extends 1 & a
+    ? b1
+    : b1 extends a
+    ? b1
+    : ExtractPreciseValue<a, b1>
+  : b extends GuardIntersection<infer parts>
+  ? ReduceExtractPreciseValue<a, parts>
   : unknown extends b
-  ? a
-  : // inlining IsAny for perf
-  0 extends 1 & b
   ? a
   : // inlining IsAny for perf
   0 extends 1 & a

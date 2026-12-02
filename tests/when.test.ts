@@ -389,4 +389,99 @@ describe('when', () => {
 
     expect(result).toBe('digit is less than 5');
   });
+
+  it('issue #333: P.when type guard should narrow overlapping object unions strictly', () => {
+    type OptionsMap = {
+      a: { a1: string; a2?: number };
+      b: { b1: string; b2: number };
+      c: { a1: string; c1: number };
+    };
+    type Options = OptionsMap[keyof OptionsMap];
+
+    const isOptionA = (o: Options): o is OptionsMap['a'] =>
+      'a1' in o && !('c1' in o);
+    const isOptionB = (o: Options): o is OptionsMap['b'] => 'b1' in o;
+
+    const handle = (options: Options) =>
+      match(options)
+        .with(P.when(isOptionA), (v) => {
+          type t = Expect<Equal<typeof v, OptionsMap['a']>>;
+          return v.a1;
+        })
+        .otherwise(() => 'other');
+
+    expect(handle({ a1: 'ok' })).toBe('ok');
+    expect(handle({ a1: 'c', c1: 1 })).toBe('other');
+
+    // Nested inside object properties, P.optional, P.select, P.not, and P.infer
+    const nested = (input: { opt?: Options }) =>
+      match(input)
+        .with({ opt: P.optional(P.when(isOptionA)) }, (v) => {
+          type t = Expect<Equal<typeof v, { opt?: OptionsMap['a'] }>>;
+          return v.opt?.a1 ?? 'none';
+        })
+        .otherwise(() => 'other');
+
+    expect(nested({})).toBe('none');
+    expect(nested({ opt: { a1: 'nested' } })).toBe('nested');
+
+    const selected = (input: { opt: Options }) =>
+      match(input)
+        .with({ opt: P.select(P.when(isOptionA)) }, (v) => {
+          type t = Expect<Equal<typeof v, OptionsMap['a']>>;
+          return v.a1;
+        })
+        .otherwise(() => 'other');
+
+    expect(selected({ opt: { a1: 'sel' } })).toBe('sel');
+
+    const negated = (input: Options) =>
+      match(input)
+        .with(P.not(P.when(isOptionB)), (v) => {
+          type t = Expect<Equal<typeof v, OptionsMap['a'] | OptionsMap['c']>>;
+          return 'not-b';
+        })
+        .with(P.when(isOptionB), () => 'b')
+        .exhaustive();
+
+    expect(negated({ a1: 'ok' })).toBe('not-b');
+
+    // Discriminated-union mismatch should narrow cleanly to the guarded member
+    type Tagged =
+      | { tag: 'x'; shared: string; opt?: number }
+      | { tag: 'y'; shared: string; extra: boolean };
+    const isTaggedX = (t: Tagged): t is Extract<Tagged, { tag: 'x' }> =>
+      t.tag === 'x';
+    match<Tagged>({ tag: 'x', shared: 'hi' })
+      .with(P.when(isTaggedX), (v) => {
+        type t = Expect<Equal<typeof v, Extract<Tagged, { tag: 'x' }>>>;
+        return v.tag;
+      })
+      .otherwise(() => 'other');
+
+    const guardPattern = P.when(isOptionA);
+    type Inferred = P.infer<typeof guardPattern>;
+    type tInfer = Expect<Equal<Inferred, OptionsMap['a']>>;
+
+    const intersected = (input: Options) =>
+      match(input)
+        .with(P.intersection(P.when(isOptionA), { a2: 1 }), (v) => {
+          type t = Expect<Equal<typeof v, { a1: string; a2: 1 }>>;
+          return v.a2;
+        })
+        .with(P.intersection({ a1: 'fixed' }, P.when(isOptionA)), (v) => {
+          type t = Expect<Equal<typeof v, { a1: 'fixed'; a2?: number }>>;
+          return v.a2 ?? 0;
+        })
+        .with(P.shape({ a1: 'shaped' }).and(P.when(isOptionA)), (v) => {
+          type t = Expect<Equal<typeof v, { a1: 'shaped'; a2?: number }>>;
+          return v.a2 ?? 1;
+        })
+        .otherwise(() => -1);
+
+    expect(intersected({ a1: 'hi', a2: 1 })).toBe(1);
+    expect(intersected({ a1: 'fixed' })).toBe(0);
+    expect(intersected({ a1: 'shaped' })).toBe(1);
+    expect(intersected({ a1: 'fixed', c1: 2 })).toBe(-1);
+  });
 });
