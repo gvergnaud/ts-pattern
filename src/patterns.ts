@@ -26,6 +26,8 @@ import {
   SelectP,
   AnonymousSelectP,
   GuardExcludeP,
+  WhenGuardP,
+  WhenGuardExcludeP,
   CustomP,
   Matcher,
   StringPattern,
@@ -113,7 +115,7 @@ export type unstable_Matcher<
  * const userPattern = { name: P.string }
  * type User = P.infer<typeof userPattern>
  */
-export type infer<pattern> = InvertPattern<NoInfer<pattern>, unknown>;
+export type infer<pattern> = InvertPattern<NoInfer<pattern>, unknown, true>;
 
 /**
  * `P.narrow<Input, Pattern>` will narrow the input type to only keep
@@ -637,21 +639,7 @@ export function not<
  *   .with({ age: P.when(age => age > 21) }, (x) => 'will match if value.age > 21'
  *   )
  */
-export function when<input, predicate extends (value: input) => unknown>(
-  predicate: predicate
-): GuardP<
-  input,
-  predicate extends (value: any) => value is infer narrowed ? narrowed : never
->;
-export function when<input, narrowed extends input, excluded>(
-  predicate: (input: input) => input is narrowed
-): GuardExcludeP<input, narrowed, excluded>;
-export function when<input, predicate extends (value: input) => unknown>(
-  predicate: predicate
-): GuardP<
-  input,
-  predicate extends (value: any) => value is infer narrowed ? narrowed : never
-> {
+function makeGuardMatcher<input>(predicate: (value: input) => unknown) {
   return {
     [matcher]: () => ({
       match: <UnknownInput>(value: UnknownInput | input) => ({
@@ -659,6 +647,42 @@ export function when<input, predicate extends (value: input) => unknown>(
       }),
     }),
   };
+}
+
+function createGuard<input, predicate extends (value: input) => unknown>(
+  predicate: predicate
+): GuardP<
+  input,
+  predicate extends (value: any) => value is infer narrowed ? narrowed : never
+>;
+function createGuard<input, narrowed extends input, excluded = narrowed>(
+  predicate: (input: input) => input is narrowed
+): GuardExcludeP<input, narrowed, NoInfer<excluded>>;
+function createGuard<input, predicate extends (value: input) => unknown>(
+  predicate: predicate
+): GuardP<
+  input,
+  predicate extends (value: any) => value is infer narrowed ? narrowed : never
+> {
+  return makeGuardMatcher(predicate);
+}
+
+export function when<input, predicate extends (value: input) => unknown>(
+  predicate: predicate
+): WhenGuardP<
+  input,
+  predicate extends (value: any) => value is infer narrowed ? narrowed : never
+>;
+export function when<input, narrowed extends input, excluded = narrowed>(
+  predicate: (input: input) => input is narrowed
+): WhenGuardExcludeP<input, narrowed, NoInfer<excluded>>;
+export function when<input, predicate extends (value: input) => unknown>(
+  predicate: predicate
+): WhenGuardP<
+  input,
+  predicate extends (value: any) => value is infer narrowed ? narrowed : never
+> {
+  return makeGuardMatcher(predicate);
 }
 
 /**
@@ -720,10 +744,9 @@ export function select(
             selections[key] = value;
           };
           return {
-            matched:
-              !hasPattern
-                ? true
-                : matchPattern(pattern, value, selector),
+            matched: !hasPattern
+              ? true
+              : matchPattern(pattern, value, selector),
             selections: selections,
           };
         },
@@ -784,7 +807,7 @@ function isInstanceOf<T extends AnyConstructor>(classConstructor: T) {
  *  match(value)
  *   .with(P.any, () => 'will always match')
  */
-export const any: UnknownPattern = chainable(when(isUnknown));
+export const any: UnknownPattern = chainable(createGuard(isUnknown));
 
 /**
  * `P.unknown` is a wildcard pattern, matching **unknown value**.
@@ -795,7 +818,7 @@ export const any: UnknownPattern = chainable(when(isUnknown));
  *  match(value)
  *   .with(P.unknown, () => 'will always match')
  */
-export const unknown: UnknownPattern = chainable(when(isUnknown));
+export const unknown: UnknownPattern = chainable(createGuard(isUnknown));
 
 /**
  * `P._` is a wildcard pattern, matching **any value**.
@@ -822,7 +845,7 @@ export const _ = any;
 const startsWith = <input, const start extends string>(
   start: start
 ): GuardP<input, `${start}${string}`> =>
-  when((value) => isString(value) && value.startsWith(start));
+  createGuard((value) => isString(value) && value.startsWith(start));
 
 /**
  * `P.string.endsWith(end)` is a pattern, matching **strings** ending with `end`.
@@ -836,7 +859,7 @@ const startsWith = <input, const start extends string>(
 const endsWith = <input, const end extends string>(
   end: end
 ): GuardP<input, `${string}${end}`> =>
-  when((value) => isString(value) && value.endsWith(end));
+  createGuard((value) => isString(value) && value.endsWith(end));
 
 /**
  * `P.string.minLength(min)` is a pattern, matching **strings** with at least `min` characters.
@@ -848,7 +871,7 @@ const endsWith = <input, const end extends string>(
  *   .with(P.string.minLength(10), () => 'string with more length >= 10')
  */
 const minLength = <const min extends number>(min: min) =>
-  when((value) => isString(value) && value.length >= min);
+  createGuard((value) => isString(value) && value.length >= min);
 
 /**
  * `P.string.length(len)` is a pattern, matching **strings** with exactly `len` characters.
@@ -860,7 +883,7 @@ const minLength = <const min extends number>(min: min) =>
  *   .with(P.string.length(10), () => 'strings with length === 10')
  */
 const length = <const len extends number>(len: len) =>
-  when((value) => isString(value) && value.length === len);
+  createGuard((value) => isString(value) && value.length === len);
 
 /**
  * `P.string.maxLength(max)` is a pattern, matching **strings** with at most `max` characters.
@@ -872,7 +895,7 @@ const length = <const len extends number>(len: len) =>
  *   .with(P.string.maxLength(10), () => 'string with more length <= 10')
  */
 const maxLength = <const max extends number>(max: max) =>
-  when((value) => isString(value) && value.length <= max);
+  createGuard((value) => isString(value) && value.length <= max);
 
 /**
  * `P.string.includes(substr)` is a pattern, matching **strings** containing `substr`.
@@ -886,7 +909,7 @@ const maxLength = <const max extends number>(max: max) =>
 const includes = <input, const substr extends string>(
   substr: substr
 ): GuardExcludeP<input, string, never> =>
-  when((value) => isString(value) && value.includes(substr));
+  createGuard((value) => isString(value) && value.includes(substr));
 
 /**
  * `P.string.regex(expr)` is a pattern, matching **strings** that `expr` regular expression.
@@ -900,7 +923,7 @@ const includes = <input, const substr extends string>(
 const regex = <input, const expr extends string | RegExp>(
   expr: expr
 ): GuardExcludeP<input, string, never> =>
-  when((value) => isString(value) && Boolean(value.match(expr)));
+  createGuard((value) => isString(value) && Boolean(value.match(expr)));
 
 const stringChainable = <pattern extends Matcher<any, any, any, any, any>>(
   pattern: pattern
@@ -930,7 +953,7 @@ const stringChainable = <pattern extends Matcher<any, any, any, any, any>>(
  *  match(value)
  *   .with(P.string, () => 'will match on strings')
  */
-export const string: StringPattern = stringChainable(when(isString));
+export const string: StringPattern = stringChainable(createGuard(isString));
 
 /**
  * `P.number.between(min, max)` matches **numbers** between `min` and `max`,
@@ -946,7 +969,7 @@ const between = <input, const min extends number, const max extends number>(
   min: min,
   max: max
 ): GuardExcludeP<input, number, never> =>
-  when((value) => isNumber(value) && min <= value && max >= value);
+  createGuard((value) => isNumber(value) && min <= value && max >= value);
 
 /**
  * `P.number.lt(max)` matches **numbers** smaller than `max`.
@@ -960,7 +983,7 @@ const between = <input, const min extends number, const max extends number>(
 const lt = <input, const max extends number>(
   max: max
 ): GuardExcludeP<input, number, never> =>
-  when((value) => isNumber(value) && value < max);
+  createGuard((value) => isNumber(value) && value < max);
 
 /**
  * `P.number.gt(min)` matches **numbers** greater than `min`.
@@ -974,7 +997,7 @@ const lt = <input, const max extends number>(
 const gt = <input, const min extends number>(
   min: min
 ): GuardExcludeP<input, number, never> =>
-  when((value) => isNumber(value) && value > min);
+  createGuard((value) => isNumber(value) && value > min);
 
 /**
  * `P.number.lte(max)` matches **numbers** smaller than or equal to `max`.
@@ -988,7 +1011,7 @@ const gt = <input, const min extends number>(
 const lte = <input, const max extends number>(
   max: max
 ): GuardExcludeP<input, number, never> =>
-  when((value) => isNumber(value) && value <= max);
+  createGuard((value) => isNumber(value) && value <= max);
 
 /**
  * `P.number.gte(min)` matches **numbers** greater than or equal to `min`.
@@ -1002,7 +1025,7 @@ const lte = <input, const max extends number>(
 const gte = <input, const min extends number>(
   min: min
 ): GuardExcludeP<input, number, never> =>
-  when((value) => isNumber(value) && value >= min);
+  createGuard((value) => isNumber(value) && value >= min);
 
 /**
  * `P.number.int()` matches **integer** numbers.
@@ -1014,7 +1037,7 @@ const gte = <input, const min extends number>(
  *   .with(P.number.int(), () => 'an integer')
  */
 const int = <input>(): GuardExcludeP<input, number, never> =>
-  when((value) => isNumber(value) && Number.isInteger(value));
+  createGuard((value) => isNumber(value) && Number.isInteger(value));
 
 /**
  * `P.number.finite` matches **finite numbers**.
@@ -1026,7 +1049,7 @@ const int = <input>(): GuardExcludeP<input, number, never> =>
  *   .with(P.number.finite, () => 'not Infinity')
  */
 const finite = <input>(): GuardExcludeP<input, number, never> =>
-  when((value) => isNumber(value) && Number.isFinite(value));
+  createGuard((value) => isNumber(value) && Number.isFinite(value));
 
 /**
  * `P.number.positive()` matches **positive** numbers.
@@ -1038,7 +1061,7 @@ const finite = <input>(): GuardExcludeP<input, number, never> =>
  *   .with(P.number.positive(), () => 'number > 0')
  */
 const positive = <input>(): GuardExcludeP<input, number, never> =>
-  when((value) => isNumber(value) && value > 0);
+  createGuard((value) => isNumber(value) && value > 0);
 
 /**
  * `P.number.negative()` matches **negative** numbers.
@@ -1050,7 +1073,7 @@ const positive = <input>(): GuardExcludeP<input, number, never> =>
  *   .with(P.number.negative(), () => 'number < 0')
  */
 const negative = <input>(): GuardExcludeP<input, number, never> =>
-  when((value) => isNumber(value) && value < 0);
+  createGuard((value) => isNumber(value) && value < 0);
 
 const numberChainable = <pattern extends Matcher<any, any, any, any, any>>(
   pattern: pattern
@@ -1077,7 +1100,7 @@ const numberChainable = <pattern extends Matcher<any, any, any, any, any>>(
  *  match(value)
  *   .with(P.number, () => 'will match on numbers')
  */
-export const number: NumberPattern = numberChainable(when(isNumber));
+export const number: NumberPattern = numberChainable(createGuard(isNumber));
 
 /**
  * `P.bigint.between(min, max)` matches **bigint** between `min` and `max`,
@@ -1097,7 +1120,7 @@ const betweenBigInt = <
   min: min,
   max: max
 ): GuardExcludeP<input, bigint, never> =>
-  when((value) => isBigInt(value) && min <= value && max >= value);
+  createGuard((value) => isBigInt(value) && min <= value && max >= value);
 
 /**
  * `P.bigint.lt(max)` matches **bigint** smaller than `max`.
@@ -1111,7 +1134,7 @@ const betweenBigInt = <
 const ltBigInt = <input, const max extends bigint>(
   max: max
 ): GuardExcludeP<input, bigint, never> =>
-  when((value) => isBigInt(value) && value < max);
+  createGuard((value) => isBigInt(value) && value < max);
 
 /**
  * `P.bigint.gt(min)` matches **bigint** greater than `min`.
@@ -1125,7 +1148,7 @@ const ltBigInt = <input, const max extends bigint>(
 const gtBigInt = <input, const min extends bigint>(
   min: min
 ): GuardExcludeP<input, bigint, never> =>
-  when((value) => isBigInt(value) && value > min);
+  createGuard((value) => isBigInt(value) && value > min);
 
 /**
  * `P.bigint.lte(max)` matches **bigint** smaller than or equal to `max`.
@@ -1139,7 +1162,7 @@ const gtBigInt = <input, const min extends bigint>(
 const lteBigInt = <input, const max extends bigint>(
   max: max
 ): GuardExcludeP<input, bigint, never> =>
-  when((value) => isBigInt(value) && value <= max);
+  createGuard((value) => isBigInt(value) && value <= max);
 
 /**
  * `P.bigint.gte(min)` matches **bigint** greater than or equal to `min`.
@@ -1153,7 +1176,7 @@ const lteBigInt = <input, const max extends bigint>(
 const gteBigInt = <input, const min extends bigint>(
   min: min
 ): GuardExcludeP<input, bigint, never> =>
-  when((value) => isBigInt(value) && value >= min);
+  createGuard((value) => isBigInt(value) && value >= min);
 
 /**
  * `P.bigint.positive()` matches **positive** bigints.
@@ -1165,7 +1188,7 @@ const gteBigInt = <input, const min extends bigint>(
  *   .with(P.bigint.positive(), () => 'bigint > 0')
  */
 const positiveBigInt = <input>(): GuardExcludeP<input, bigint, never> =>
-  when((value) => isBigInt(value) && value > 0);
+  createGuard((value) => isBigInt(value) && value > 0);
 
 /**
  * `P.bigint.negative()` matches **negative** bigints.
@@ -1177,7 +1200,7 @@ const positiveBigInt = <input>(): GuardExcludeP<input, bigint, never> =>
  *   .with(P.bigint.negative(), () => 'bigint < 0')
  */
 const negativeBigInt = <input>(): GuardExcludeP<input, bigint, never> =>
-  when((value) => isBigInt(value) && value < 0);
+  createGuard((value) => isBigInt(value) && value < 0);
 
 const bigintChainable = <pattern extends Matcher<any, any, any, any, any>>(
   pattern: pattern
@@ -1203,7 +1226,7 @@ const bigintChainable = <pattern extends Matcher<any, any, any, any, any>>(
  * @example
  *   .with(P.bigint, () => 'will match on bigints')
  */
-export const bigint: BigIntPattern = bigintChainable(when(isBigInt));
+export const bigint: BigIntPattern = bigintChainable(createGuard(isBigInt));
 
 /**
  * `P.boolean` is a wildcard pattern, matching any **boolean**.
@@ -1213,7 +1236,7 @@ export const bigint: BigIntPattern = bigintChainable(when(isBigInt));
  * @example
  *   .with(P.boolean, () => 'will match on booleans')
  */
-export const boolean: BooleanPattern = chainable(when(isBoolean));
+export const boolean: BooleanPattern = chainable(createGuard(isBoolean));
 
 /**
  * `P.symbol` is a wildcard pattern, matching any **symbol**.
@@ -1223,7 +1246,7 @@ export const boolean: BooleanPattern = chainable(when(isBoolean));
  * @example
  *   .with(P.symbol, () => 'will match on symbols')
  */
-export const symbol: SymbolPattern = chainable(when(isSymbol));
+export const symbol: SymbolPattern = chainable(createGuard(isSymbol));
 
 /**
  * `P.nullish` is a wildcard pattern, matching **null** or **undefined**.
@@ -1233,7 +1256,7 @@ export const symbol: SymbolPattern = chainable(when(isSymbol));
  * @example
  *   .with(P.nullish, (x) => `${x} is null or undefined`)
  */
-export const nullish: NullishPattern = chainable(when(isNullish));
+export const nullish: NullishPattern = chainable(createGuard(isNullish));
 
 /**
  * `P.nonNullable` is a wildcard pattern, matching everything except **null** or **undefined**.
@@ -1243,7 +1266,9 @@ export const nullish: NullishPattern = chainable(when(isNullish));
  * @example
  *   .with(P.nonNullable, (x) => `${x} isn't null nor undefined`)
  */
-export const nonNullable: NonNullablePattern = chainable(when(isNonNullable));
+export const nonNullable: NonNullablePattern = chainable(
+  createGuard(isNonNullable)
+);
 
 /**
  * `P.instanceOf(SomeClass)` is a pattern matching instances of a given class.
@@ -1256,7 +1281,7 @@ export const nonNullable: NonNullablePattern = chainable(when(isNonNullable));
 export function instanceOf<T extends AnyConstructor>(
   classConstructor: T
 ): Chainable<GuardP<unknown, InstanceType<T>>> {
-  return chainable(when(isInstanceOf(classConstructor)));
+  return chainable(createGuard(isInstanceOf(classConstructor)));
 }
 
 /**
@@ -1277,5 +1302,5 @@ export function shape<input, const pattern extends Pattern<input>>(
   pattern: pattern
 ): Chainable<GuardP<input, InvertPattern<pattern, input>>>;
 export function shape(pattern: UnknownValuePattern) {
-  return chainable(when(isMatching(pattern)));
+  return chainable(createGuard(isMatching(pattern)));
 }

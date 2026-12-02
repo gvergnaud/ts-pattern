@@ -28,3 +28,6 @@ export type anonymousSelectKey = typeof anonymousSelectKey;
 
 export const override = Symbol.for('@ts-pattern/override');
 export type override = typeof override;
+
+export const guard = Symbol.for('@ts-pattern/guard');
+export type guard = typeof guard;

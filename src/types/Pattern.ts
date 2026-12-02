@@ -20,7 +20,8 @@ export type MatcherType =
   | 'set'
   | 'select'
   | 'default'
-  | 'custom';
+  | 'custom'
+  | 'guard';
 
 // We use a separate MatcherProtocol type to preserves
 // the type level information (selections and excluded) used
@@ -120,6 +121,20 @@ export type GuardExcludeP<input, narrowed, excluded> = Matcher<
   input,
   narrowed,
   'default',
+  None,
+  excluded
+>;
+
+export interface GuardValueWrapper<a> {
+  [symbols.guard]: a;
+}
+
+export type WhenGuardP<input, narrowed> = Matcher<input, narrowed, 'guard'>;
+
+export type WhenGuardExcludeP<input, narrowed, excluded> = Matcher<
+  input,
+  narrowed,
+  'guard',
   None,
   excluded
 >;

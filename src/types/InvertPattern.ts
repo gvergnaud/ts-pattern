@@ -24,7 +24,13 @@ import {
   RecordKey,
   RecordValue,
 } from './helpers';
-import type { Matcher, Pattern, Override, AnyMatcher } from './Pattern';
+import type {
+  Matcher,
+  Pattern,
+  Override,
+  AnyMatcher,
+  GuardValueWrapper,
+} from './Pattern';
 
 type OptionalKeys<p> = ValueOf<{
   [k in keyof p]: 0 extends 1 & p[k] // inlining IsAny for perf
@@ -39,24 +45,37 @@ type OptionalKeys<p> = ValueOf<{
 type ReduceUnion<
   tuple extends readonly any[],
   i,
-  output = never
+  output = never,
+  unwrapGuard extends boolean = false
 > = tuple extends readonly [infer p, ...infer tail]
-  ? ReduceUnion<tail, i, output | InvertPatternInternal<p, i>>
+  ? ReduceUnion<
+      tail,
+      i,
+      output | InvertPatternInternal<p, i, unwrapGuard>,
+      unwrapGuard
+    >
   : output;
 
 type ReduceIntersection<
   tuple extends readonly any[],
   i,
-  output = unknown
+  output = unknown,
+  unwrapGuard extends boolean = false
 > = tuple extends readonly [infer p, ...infer tail]
-  ? ReduceIntersection<tail, i, output & InvertPatternInternal<p, i>>
+  ? ReduceIntersection<
+      tail,
+      i,
+      output & InvertPatternInternal<p, i, unwrapGuard>,
+      unwrapGuard
+    >
   : output;
 
 type InvertArrayPattern<
   p,
   i,
   startOutput extends any[] = [],
-  endOutput extends any[] = []
+  endOutput extends any[] = [],
+  unwrapGuard extends boolean = false
 > = i extends readonly (infer ii)[]
   ? p extends readonly []
     ? [...startOutput, ...endOutput]
@@ -65,14 +84,16 @@ type InvertArrayPattern<
       ? InvertArrayPattern<
           pRest,
           iRest,
-          [...startOutput, InvertPatternInternal<p1, i1>],
-          endOutput
+          [...startOutput, InvertPatternInternal<p1, i1, unwrapGuard>],
+          endOutput,
+          unwrapGuard
         >
       : InvertArrayPattern<
           pRest,
           ii[],
-          [...startOutput, InvertPatternInternal<p1, ii>],
-          endOutput
+          [...startOutput, InvertPatternInternal<p1, ii, unwrapGuard>],
+          endOutput,
+          unwrapGuard
         >
     : p extends readonly [...infer pInit, infer p1]
     ? i extends readonly [...infer iInit, infer i1]
@@ -80,22 +101,31 @@ type InvertArrayPattern<
           pInit,
           iInit,
           startOutput,
-          [...endOutput, InvertPatternInternal<p1, i1>]
+          [...endOutput, InvertPatternInternal<p1, i1, unwrapGuard>],
+          unwrapGuard
         >
       : InvertArrayPattern<
           pInit,
           ii[],
           startOutput,
-          [...endOutput, InvertPatternInternal<p1, ii>]
+          [...endOutput, InvertPatternInternal<p1, ii, unwrapGuard>],
+          unwrapGuard
         >
     : // If P is a matcher, in this case, it's likely an array matcher
     p extends readonly [...(readonly (infer pRest & AnyMatcher)[])]
     ? [
         ...startOutput,
-        ...Extract<InvertPatternInternal<pRest, i>, readonly any[]>,
+        ...Extract<
+          InvertPatternInternal<pRest, i, unwrapGuard>,
+          readonly any[]
+        >,
         ...endOutput
       ]
-    : [...startOutput, ...InvertPatternInternal<ValueOf<p>, ii>[], ...endOutput]
+    : [
+        ...startOutput,
+        ...InvertPatternInternal<ValueOf<p>, ii, unwrapGuard>[],
+        ...endOutput
+      ]
   : never;
 
 /**
@@ -103,11 +133,19 @@ type InvertArrayPattern<
  * Since patterns have special wildcard values, we need a way
  * to transform a pattern into the type of value it represents
  */
-export type InvertPattern<p, input> = Equal<Pattern<input>, p> extends true
+export type InvertPattern<
+  p,
+  input,
+  unwrapGuard extends boolean = false
+> = Equal<Pattern<input>, p> extends true
   ? never
-  : InvertPatternInternal<p, input>;
+  : InvertPatternInternal<p, input, unwrapGuard>;
 
-type InvertPatternInternal<p, input> = 0 extends 1 & p
+type InvertPatternInternal<
+  p,
+  input,
+  unwrapGuard extends boolean = false
+> = 0 extends 1 & p
   ? never
   : p extends Matcher<
       infer _input,
@@ -117,30 +155,75 @@ type InvertPatternInternal<p, input> = 0 extends 1 & p
       infer narrowedOrFn
     >
   ? {
-      not: DeepExclude<input, InvertPatternInternal<subpattern, input>>;
-      select: InvertPatternInternal<subpattern, input>;
-      array: InvertPatternInternal<subpattern, ReadonlyArrayValue<input>>[];
+      not: DeepExclude<
+        input,
+        InvertPatternInternal<subpattern, input, true>
+      > extends infer narrowed
+        ? unwrapGuard extends true
+          ? narrowed
+          : GuardValueWrapper<narrowed>
+        : never;
+      select: InvertPatternInternal<subpattern, input, unwrapGuard>;
+      array: InvertPatternInternal<
+        subpattern,
+        ReadonlyArrayValue<input>,
+        unwrapGuard
+      >[];
       record: subpattern extends [infer pk, infer pv]
         ? Record<
-            Extract<InvertPatternInternal<pk, RecordKey<input>>, PropertyKey>,
-            InvertPatternInternal<pv, RecordValue<input>>
+            Extract<
+              InvertPatternInternal<pk, RecordKey<input>, unwrapGuard>,
+              PropertyKey
+            >,
+            InvertPatternInternal<pv, RecordValue<input>, unwrapGuard>
           >
         : never;
       map: subpattern extends [infer pk, infer pv]
         ? Map<
-            InvertPatternInternal<pk, MapKey<Extract<input, Map<any, any>>>>,
-            InvertPatternInternal<pv, MapValue<Extract<input, Map<any, any>>>>
+            InvertPatternInternal<
+              pk,
+              MapKey<Extract<input, Map<any, any>>>,
+              unwrapGuard
+            >,
+            InvertPatternInternal<
+              pv,
+              MapValue<Extract<input, Map<any, any>>>,
+              unwrapGuard
+            >
           >
         : never;
       set: Set<
-        InvertPatternInternal<subpattern, SetValue<Extract<input, Set<any>>>>
+        InvertPatternInternal<
+          subpattern,
+          SetValue<Extract<input, Set<any>>>,
+          unwrapGuard
+        >
       >;
       optional:
-        | InvertPatternInternal<subpattern, Exclude<input, undefined>>
+        | InvertPatternInternal<
+            subpattern,
+            Exclude<input, undefined>,
+            unwrapGuard
+          >
         | undefined;
-      and: ReduceIntersection<Extract<subpattern, readonly any[]>, input>;
-      or: ReduceUnion<Extract<subpattern, readonly any[]>, input>;
+      and: ReduceIntersection<
+        Extract<subpattern, readonly any[]>,
+        input,
+        unknown,
+        unwrapGuard
+      >;
+      or: ReduceUnion<
+        Extract<subpattern, readonly any[]>,
+        input,
+        never,
+        unwrapGuard
+      >;
       default: [subpattern] extends [never] ? input : subpattern;
+      guard: [subpattern] extends [never]
+        ? input
+        : unwrapGuard extends true
+        ? subpattern
+        : GuardValueWrapper<subpattern>;
       custom: Override<
         narrowedOrFn extends Fn ? Call<narrowedOrFn, input> : narrowedOrFn
       >;
@@ -150,7 +233,10 @@ type InvertPatternInternal<p, input> = 0 extends 1 & p
   : p extends readonly any[]
   ? InvertArrayPattern<
       p,
-      WithDefault<Extract<input, readonly any[]>, unknown[]>
+      WithDefault<Extract<input, readonly any[]>, unknown[]>,
+      [],
+      [],
+      unwrapGuard
     >
   : IsPlainObject<p> extends true
   ? OptionalKeys<p> extends infer optKeys
@@ -158,19 +244,22 @@ type InvertPatternInternal<p, input> = 0 extends 1 & p
       ? {
           [k in Exclude<keyof p, optKeys>]: InvertPatternInternal<
             p[k],
-            WithDefault<GetKey<ExtractPlainObject<input>, k>, unknown>
+            WithDefault<GetKey<ExtractPlainObject<input>, k>, unknown>,
+            unwrapGuard
           >;
         }
       : Compute<
           {
             [k in Exclude<keyof p, optKeys>]: InvertPatternInternal<
               p[k],
-              WithDefault<GetKey<ExtractPlainObject<input>, k>, unknown>
+              WithDefault<GetKey<ExtractPlainObject<input>, k>, unknown>,
+              unwrapGuard
             >;
           } & {
             [k in Extract<optKeys, keyof p>]?: InvertPatternInternal<
               p[k],
-              WithDefault<GetKey<ExtractPlainObject<input>, k>, unknown>
+              WithDefault<GetKey<ExtractPlainObject<input>, k>, unknown>,
+              unwrapGuard
             >;
           }
         >
@@ -376,6 +465,7 @@ type InvertPatternForExcludeInternal<p, i, empty = never> =
           InvertPatternForExcludeInternal<subpattern, i>
         >;
         default: excluded;
+        guard: excluded;
         custom: excluded extends infer narrowedOrFn extends Fn
           ? Call<narrowedOrFn, i>
           : excluded;
@@ -400,17 +490,17 @@ type InvertPatternForExcludeInternal<p, i, empty = never> =
           ? {
               readonly [k in keyof p]: k extends keyof i
                 ? InvertPatternForExcludeInternal<p[k], i[k], empty>
-                : InvertPatternInternal<p[k], unknown>;
+                : InvertPatternInternal<p[k], unknown, true>;
             }
           : Compute<
               {
                 readonly [k in Exclude<keyof p, optKeys>]: k extends keyof i
                   ? InvertPatternForExcludeInternal<p[k], i[k], empty>
-                  : InvertPatternInternal<p[k], unknown>;
+                  : InvertPatternInternal<p[k], unknown, true>;
               } & {
                 readonly [k in Extract<optKeys, keyof p>]?: k extends keyof i
                   ? InvertPatternForExcludeInternal<p[k], i[k], empty>
-                  : InvertPatternInternal<p[k], unknown>;
+                  : InvertPatternInternal<p[k], unknown, true>;
               }
             >
         : empty
