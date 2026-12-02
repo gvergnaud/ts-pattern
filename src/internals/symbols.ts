@@ -31,3 +31,6 @@ export type override = typeof override;
 
 export const guard = Symbol.for('@ts-pattern/guard');
 export type guard = typeof guard;
+
+export const guardIntersection = Symbol.for('@ts-pattern/guardIntersection');
+export type guardIntersection = typeof guardIntersection;

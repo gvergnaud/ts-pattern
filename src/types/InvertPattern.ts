@@ -30,6 +30,7 @@ import type {
   Override,
   AnyMatcher,
   GuardValueWrapper,
+  GuardIntersection,
 } from './Pattern';
 
 type OptionalKeys<p> = ValueOf<{
@@ -56,19 +57,41 @@ type ReduceUnion<
     >
   : output;
 
+type InvertIntersectionParts<
+  tuple extends readonly any[],
+  i,
+  guards extends any[] = [],
+  rest extends any[] = [],
+  plain = unknown
+> = tuple extends readonly [infer p, ...infer tail]
+  ? InvertPatternInternal<p, i, false> extends infer inv
+    ? 0 extends 1 & inv
+      ? InvertIntersectionParts<tail, i, guards, [...rest, inv], plain & inv>
+      : [
+          Extract<inv, GuardValueWrapper<any> | GuardIntersection<any>>
+        ] extends [never]
+      ? InvertIntersectionParts<tail, i, guards, [...rest, inv], plain & inv>
+      : InvertIntersectionParts<tail, i, [...guards, inv], rest, plain>
+    : never
+  : [guards] extends [[]]
+  ? plain
+  : GuardIntersection<[...guards, ...rest]>;
+
 type ReduceIntersection<
   tuple extends readonly any[],
   i,
   output = unknown,
   unwrapGuard extends boolean = false
-> = tuple extends readonly [infer p, ...infer tail]
-  ? ReduceIntersection<
-      tail,
-      i,
-      output & InvertPatternInternal<p, i, unwrapGuard>,
-      unwrapGuard
-    >
-  : output;
+> = unwrapGuard extends true
+  ? tuple extends readonly [infer p, ...infer tail]
+    ? ReduceIntersection<
+        tail,
+        i,
+        output & InvertPatternInternal<p, i, true>,
+        true
+      >
+    : output
+  : InvertIntersectionParts<tuple, i>;
 
 type InvertArrayPattern<
   p,

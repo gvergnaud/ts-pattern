@@ -462,5 +462,26 @@ describe('when', () => {
     const guardPattern = P.when(isOptionA);
     type Inferred = P.infer<typeof guardPattern>;
     type tInfer = Expect<Equal<Inferred, OptionsMap['a']>>;
+
+    const intersected = (input: Options) =>
+      match(input)
+        .with(P.intersection(P.when(isOptionA), { a2: 1 }), (v) => {
+          type t = Expect<Equal<typeof v, { a1: string; a2: 1 }>>;
+          return v.a2;
+        })
+        .with(P.intersection({ a1: 'fixed' }, P.when(isOptionA)), (v) => {
+          type t = Expect<Equal<typeof v, { a1: 'fixed'; a2?: number }>>;
+          return v.a2 ?? 0;
+        })
+        .with(P.shape({ a1: 'shaped' }).and(P.when(isOptionA)), (v) => {
+          type t = Expect<Equal<typeof v, { a1: 'shaped'; a2?: number }>>;
+          return v.a2 ?? 1;
+        })
+        .otherwise(() => -1);
+
+    expect(intersected({ a1: 'hi', a2: 1 })).toBe(1);
+    expect(intersected({ a1: 'fixed' })).toBe(0);
+    expect(intersected({ a1: 'shaped' })).toBe(1);
+    expect(intersected({ a1: 'fixed', c1: 2 })).toBe(-1);
   });
 });
