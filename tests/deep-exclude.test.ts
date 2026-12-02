@@ -304,7 +304,9 @@ describe('DeepExclude', () => {
             Readonly<TailInput>
           >
         >,
-        DeepExclude<string[], LongTuple>
+        Expect<
+          Equal<DeepExclude<string[], LongTuple>, [] | [...string[], string]>
+        >
       ];
     });
 
