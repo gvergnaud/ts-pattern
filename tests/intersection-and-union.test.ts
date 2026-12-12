@@ -434,6 +434,20 @@ describe('and, and or patterns', () => {
       expect(f({ value: { type: 'c', b: true } })).toEqual('other');
     });
 
+    it('should not keep selections from a union branch that does not match', () => {
+      const result = match<{ a: string; b: string }>({ a: 'hi', b: 'yes' })
+        .with(
+          P.union(
+            { a: P.select('x', P.string), b: 'no' },
+            { a: P.string, b: P.select('y', P.string) }
+          ),
+          (selection) => selection
+        )
+        .otherwise(() => null);
+
+      expect(result).toStrictEqual({ x: undefined, y: 'yes' });
+    });
+
     it('P.not should work with unions and intersections', () => {
       type Input = {
         value:

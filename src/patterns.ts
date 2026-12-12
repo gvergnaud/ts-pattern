@@ -587,8 +587,20 @@ export function union<
           patterns as readonly UnknownValuePattern[],
           getSelectionKeys
         ).forEach((key) => selector(key, undefined));
-        const matched = (patterns as readonly UnknownValuePattern[]).some((p) =>
-          matchPattern(p, value, selector)
+        const matched = (patterns as readonly UnknownValuePattern[]).some(
+          (p) => {
+            // Buffer this branch's selections and only keep them if the
+            // branch matches, so a branch that selects a value and then
+            // fails on a later key doesn't leak into the handler.
+            let branchSelections: Record<string, unknown> = {};
+            const branchMatched = matchPattern(p, value, (key, v) => {
+              branchSelections[key] = v;
+            });
+            if (branchMatched) {
+              Object.assign(selections, branchSelections);
+            }
+            return branchMatched;
+          }
         );
         return { matched, selections };
       },

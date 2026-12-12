@@ -248,4 +248,16 @@ describe('Multiple patterns', () => {
       .with({ a: P.array(P.number) }, () => {})
       .exhaustive();
   });
+
+  it('should not keep selections from a pattern that does not match', () => {
+    const result = match<{ a: string; b: string }>({ a: 'hi', b: 'yes' })
+      .with(
+        { a: P.select('x', P.string), b: 'no' },
+        { a: P.string, b: P.string },
+        (selection) => selection
+      )
+      .otherwise(() => null);
+
+    expect(result).toEqual({ a: 'hi', b: 'yes' });
+  });
 });
