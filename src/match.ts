@@ -66,14 +66,29 @@ class MatchExpression<input, output> {
 
     let hasSelections = false;
     let selected: Record<string, unknown> = {};
-    const select = (key: string, value: unknown) => {
-      hasSelections = true;
-      selected[key] = value;
-    };
 
     const matched =
-      patterns.some((pattern) => matchPattern(pattern, this.input, select)) &&
-      (predicate ? Boolean(predicate(this.input)) : true);
+      patterns.some((pattern) => {
+        // Buffer this pattern's selections and only keep them if the
+        // pattern matches, so a pattern that selects a value and then
+        // fails on a later key doesn't leak into the handler when
+        // another pattern in the list matches.
+        let patternSelections: Record<string, unknown> = {};
+        let patternHasSelections = false;
+        const patternMatched = matchPattern(
+          pattern,
+          this.input,
+          (key, value) => {
+            patternHasSelections = true;
+            patternSelections[key] = value;
+          }
+        );
+        if (patternMatched && patternHasSelections) {
+          hasSelections = true;
+          Object.assign(selected, patternSelections);
+        }
+        return patternMatched;
+      }) && (predicate ? Boolean(predicate(this.input)) : true);
 
     const selections = hasSelections
       ? symbols.anonymousSelectKey in selected
