@@ -42,6 +42,28 @@ describe('fast overload for primitive patterns', () => {
   });
 
   it('should narrow and exclude branded literal patterns', () => {
+    type IdA = 'x' & { __brand: 'Id' };
+    type IdB = 'y' & { __brand: 'Id' };
+    const idA = 'x' as IdA;
+    const idB = 'y' as IdB;
+
+    const f = (input: IdA | IdB) =>
+      match(input)
+        .with(idA, (x) => {
+          type t = Expect<Equal<typeof x, IdA>>;
+          return 'x';
+        })
+        .with(idB, (x) => {
+          type t = Expect<Equal<typeof x, IdB>>;
+          return 'y';
+        })
+        .exhaustive();
+
+    expect(f(idA)).toBe('x');
+    expect(f(idB)).toBe('y');
+  });
+
+  it('should narrow but not exclude non-literal branded primitive patterns', () => {
     type Id = string & { __brand: 'Id' };
     const id = 'x' as Id;
 
@@ -51,6 +73,7 @@ describe('fast overload for primitive patterns', () => {
           type t = Expect<Equal<typeof x, Id>>;
           return 'id';
         })
+        // @ts-expect-error Id is a branded string, not a literal
         .exhaustive();
 
     expect(f(id)).toBe('id');
