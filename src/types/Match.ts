@@ -209,12 +209,15 @@ export type Match<
       value: value
     ) => PickReturnValue<o, c>
   ): pred extends (value: any) => value is infer narrowed
-    ? Match<
-        Exclude<i, narrowed>,
-        o,
-        [...handledCases, narrowed],
-        Union<inferredOutput, c>
-      >
+    ? InvertPatternForExclude<pat, MatchedValue<i, InvertPattern<pat, i>>> &
+        narrowed extends infer excluded
+      ? Match<
+          Exclude<i, excluded>,
+          o,
+          [...handledCases, excluded],
+          Union<inferredOutput, c>
+        >
+      : never
     : Match<i, o, handledCases, Union<inferredOutput, c>>;
 
   /**

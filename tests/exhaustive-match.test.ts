@@ -11,6 +11,39 @@ import {
 
 describe('exhaustive()', () => {
   describe('should exclude matched patterns from subsequent `.with()` clauses', () => {
+    it('does not exclude all numbers when a guarded pattern only matches some', () => {
+      const isNumber = (x: unknown): x is number => typeof x === 'number';
+      const partial = match<number | string>(1).with(
+        P.number.gt(10),
+        isNumber,
+        () => 'large'
+      );
+
+      const result = partial.otherwise((x) => {
+        type t = Expect<Equal<typeof x, number | string>>;
+        return x;
+      });
+      expect(result).toBe(1);
+
+      expect(() =>
+        partial
+          .with(P.string, () => 'text')
+          // @ts-expect-error Numbers up to 10 are still unhandled.
+          .exhaustive()
+      ).toThrow(NonExhaustiveError);
+    });
+
+    it('excludes only values matched by both the pattern and the guard', () => {
+      const isAB = (x: string): x is 'a' | 'b' => x === 'a' || x === 'b';
+      const result = match<'a' | 'b' | 'c'>('b')
+        .with(P.union('a', 'c'), isAB, () => 'a')
+        .otherwise((x) => {
+          type t = Expect<Equal<typeof x, 'b' | 'c'>>;
+          return x;
+        });
+      expect(result).toBe('b');
+    });
+
     it('string literals', () => {
       type Input = 'a' | 'b' | 'c';
       const input = 'b' as Input;
