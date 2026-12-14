@@ -137,28 +137,50 @@ export type IntersectObjects<a> = (
 
 export type WithDefault<a, def> = [a] extends [never] ? def : a;
 
+declare const symbolLiteralProbe1: unique symbol;
+declare const symbolLiteralProbe2: unique symbol;
+
+type IsWidePrimitiveMember<a, l1, l2> = a extends any
+  ? [a & l1] extends [never]
+    ? false
+    : [a & l2] extends [never]
+    ? false
+    : true
+  : never;
+
+type IsPrimitiveLiteral<a, base, l1, l2> = base extends a
+  ? false
+  : [a & l1] extends [never]
+  ? true
+  : [a & l2] extends [never]
+  ? true
+  : true extends IsWidePrimitiveMember<a, l1, l2>
+  ? false
+  : true;
+
 export type IsLiteral<a> = [a] extends [null | undefined]
   ? true
   : [a] extends [string]
-  ? string extends a
-    ? false
-    : true
+  ? IsPrimitiveLiteral<a, string, '', ' '>
   : [a] extends [number]
-  ? number extends a
-    ? false
-    : true
+  ? IsPrimitiveLiteral<a, number, 0, 1>
   : [a] extends [boolean]
   ? boolean extends a
     ? false
-    : true
+    : [a & true] extends [never]
+    ? true
+    : [a & false] extends [never]
+    ? true
+    : false
   : [a] extends [symbol]
-  ? symbol extends a
-    ? false
-    : true
+  ? IsPrimitiveLiteral<
+      a,
+      symbol,
+      typeof symbolLiteralProbe1,
+      typeof symbolLiteralProbe2
+    >
   : [a] extends [bigint]
-  ? bigint extends a
-    ? false
-    : true
+  ? IsPrimitiveLiteral<a, bigint, 0n, 1n>
   : false;
 
 export type Primitives =
