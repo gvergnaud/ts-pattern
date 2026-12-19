@@ -295,6 +295,30 @@ describe('P.record', () => {
   });
 
   describe('numeric keys', () => {
+    it('should only match a numeric literal that can index the record', () => {
+      const read = (input: unknown) =>
+        match(input)
+          .with(P.record(1, P.string), (value) => value[1])
+          .otherwise(() => 'no match');
+
+      expect(read({ 1: 'one' })).toBe('one');
+      expect(read({ '01': 'one' })).toBe('no match');
+      expect(read({ '1e0': 'one' })).toBe('no match');
+    });
+
+    it('should select numeric keys only when conversion is lossless', () => {
+      const keys = (input: unknown) =>
+        match(input)
+          .with(P.record(P.number.select(), P.string), (keys) => keys)
+          .with(P.record(P.string.select(), P.string), (keys) => keys)
+          .otherwise(() => []);
+
+      expect(keys({ '-1.5': 'decimal' })).toEqual([-1.5]);
+      expect(keys({ '': 'empty' })).toEqual(['']);
+      const large = '9007199254740993';
+      expect(keys({ [large]: 'large' })).toEqual([large]);
+    });
+
     it('should match numeric keys', () => {
       const input: unknown = { 1: 'one', 2: 'two', 3: 'three' };
       const result = match(input)
