@@ -478,7 +478,7 @@ export function record(
             args.length === 1 ? [string, args[0]] : args;
 
           const matched = recordEvery(value, (k, v) => {
-            // since number keys are coerced to strings, we need to coerce them back to numbers if the pattern is `number`
+            // A numeric key must address the same property, e.g. "01" is not 1.
             const coercedKey =
               typeof k === 'string' && !Number.isNaN(Number(k))
                 ? Number(k)
@@ -487,6 +487,7 @@ export function record(
             const keyMatch =
               matchPattern(patternKey, k, selector) ||
               (coercedKey !== null &&
+                String(coercedKey) === k &&
                 matchPattern(patternKey, coercedKey, selector));
 
             const valueMatch = matchPattern(patternValue, v, selector);
