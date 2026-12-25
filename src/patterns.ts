@@ -5,7 +5,12 @@
  * @module
  */
 
-import { matchPattern, getSelectionKeys, flatMap } from './internals/helpers';
+import {
+  matchPattern,
+  getSelectionKeys,
+  flatMap,
+  isOptionalPattern,
+} from './internals/helpers';
 import * as symbols from './internals/symbols';
 import { matcher } from './internals/symbols';
 import { isMatching } from './is-matching';
@@ -556,6 +561,9 @@ export function intersection<
         flatMap(patterns as readonly UnknownValuePattern[], getSelectionKeys),
       matcherType: 'and',
     }),
+    [symbols.isOptional]:
+      patterns.length > 0 &&
+      (patterns as readonly UnknownValuePattern[]).every(isOptionalPattern),
   });
 }
 
@@ -596,6 +604,9 @@ export function union<
         flatMap(patterns as readonly UnknownValuePattern[], getSelectionKeys),
       matcherType: 'or',
     }),
+    [symbols.isOptional]: (patterns as readonly UnknownValuePattern[]).some(
+      isOptionalPattern
+    ),
   });
 }
 
@@ -733,6 +744,7 @@ export function select(
           ),
       };
     },
+    [symbols.isOptional]: hasPattern && isOptionalPattern(pattern),
   });
 }
 

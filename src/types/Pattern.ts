@@ -71,6 +71,8 @@ export interface Matcher<
   >;
   // only used for array matchers
   [symbols.isVariadic]?: boolean;
+  // used for composite matchers wrapping optional patterns
+  [symbols.isOptional]?: boolean;
 }
 
 // We fall back to `a` if we weren't able to extract anything more precise
