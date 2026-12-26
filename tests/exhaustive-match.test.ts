@@ -824,6 +824,29 @@ describe('exhaustive()', () => {
       }
     });
 
+    it.each([
+      [NaN, 'NaN'],
+      [Infinity, 'Infinity'],
+      [-Infinity, '-Infinity'],
+      [-0, '-0'],
+    ] as const)(
+      'reports the unmatched number %s without losing its value',
+      (input, expected) => {
+        expect.assertions(2);
+        try {
+          match<number>(input)
+            .with(0, () => 0)
+            .run();
+        } catch (error) {
+          if (!(error instanceof NonExhaustiveError)) throw error;
+          expect(error.input).toBe(input);
+          expect(error.message).toBe(
+            `Pattern matching error: no pattern matches value ${expected}`
+          );
+        }
+      }
+    );
+
     it('preserves NonExhaustiveError when the input cannot be serialized or coerced', () => {
       const circular = Object.create(null);
       circular.self = circular;
