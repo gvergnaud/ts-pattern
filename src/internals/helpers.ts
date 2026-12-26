@@ -21,10 +21,12 @@ export const isMatcher = (
 };
 
 // @internal
-const isOptionalPattern = (
-  x: unknown
-): x is Matcher<unknown, unknown, 'optional', SelectionType> => {
-  return isMatcher(x) && x[symbols.matcher]().matcherType === 'optional';
+export const isOptionalPattern = (x: unknown): boolean => {
+  return (
+    isMatcher(x) &&
+    (x[symbols.matcher]().matcherType === 'optional' ||
+      Boolean(x[symbols.isOptional]))
+  );
 };
 
 // tells us if the value matches a given pattern.
