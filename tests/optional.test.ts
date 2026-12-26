@@ -1,5 +1,6 @@
 import { isMatching, match, P } from '../src';
 import { Equal, Expect } from '../src/types/helpers';
+import type { AndP, OptionalP, StringPattern } from '../src/types/Pattern';
 
 describe('optional', () => {
   it('should match even if the sub pattern is undefined', () => {
@@ -431,6 +432,95 @@ describe('optional', () => {
           // @ts-expect-error optional tuple element may be omitted at runtime
           .exhaustive();
       expect(() => checkOptTuple({})).toThrow();
+    });
+
+    it('should preserve optionality for optional tuple tails in P.intersection while rejecting explicit non-optional branches', () => {
+      type OptStr = OptionalP<unknown, StringPattern>;
+
+      // Optional tuple tail: every present branch is optional and length >= 1
+      const optTailTuple: [OptStr, OptStr?] = [P.optional(P.string)];
+      const patOptTail = {
+        a: P.intersection<unknown, [OptStr, OptStr?]>(...optTailTuple),
+      };
+      type InferredOptTail = P.infer<typeof patOptTail>;
+      type t1 = Expect<Equal<InferredOptTail, { a?: string | undefined }>>;
+      expect(isMatching(patOptTail, {})).toBe(true);
+      expect(isMatching(patOptTail, { a: 'ok' })).toBe(true);
+      expect(isMatching(patOptTail, { a: 123 })).toBe(false);
+
+      // Optional tuple element followed by rest of optional patterns
+      const optTailWithRest: [OptStr, OptStr?, ...OptStr[]] = [
+        P.optional(P.string),
+      ];
+      const patOptTailWithRest = {
+        a: P.intersection<unknown, [OptStr, OptStr?, ...OptStr[]]>(
+          ...optTailWithRest
+        ),
+      };
+      type InferredOptTailWithRest = P.infer<typeof patOptTailWithRest>;
+      type t2 = Expect<
+        Equal<InferredOptTailWithRest, { a?: string | undefined }>
+      >;
+      expect(isMatching(patOptTailWithRest, {})).toBe(true);
+
+      // Explicit `undefined` literal branch is NOT optional
+      const explicitUndefTuple: [OptStr, undefined] = [
+        P.optional(P.string),
+        undefined,
+      ];
+      const patExplicitUndef = { a: P.intersection(...explicitUndefTuple) };
+      type InferredExplicitUndef = P.infer<typeof patExplicitUndef>;
+      type t3 = Expect<Equal<InferredExplicitUndef, { a: undefined }>>;
+      expect(isMatching(patExplicitUndef, {})).toBe(false);
+
+      // Required slot typed as `OptionalP | undefined` is NOT guaranteed optional
+      const cond = false as boolean;
+      const optOrUndefTuple: [OptStr, OptStr | undefined] = [
+        P.optional(P.string),
+        cond ? P.optional(P.string) : undefined,
+      ];
+      const patOptOrUndef = { a: P.intersection(...optOrUndefTuple) };
+      type InferredOptOrUndef = P.infer<typeof patOptOrUndef>;
+      type t4 = Expect<Equal<InferredOptOrUndef, { a: string | undefined }>>;
+      expect(isMatching(patOptOrUndef, {})).toBe(false);
+
+      // Optional non-optional branch `[OptStr, StringPattern?]` is NOT guaranteed optional
+      const optNonOptTuple: [OptStr, StringPattern?] = [
+        P.optional(P.string),
+        P.string,
+      ];
+      const patOptNonOpt = {
+        a: P.intersection<unknown, [OptStr, StringPattern?]>(...optNonOptTuple),
+      };
+      type InferredOptNonOpt = P.infer<typeof patOptNonOpt>;
+      type t5 = Expect<Equal<InferredOptNonOpt, { a: string | undefined }>>;
+      expect(isMatching(patOptNonOpt, {})).toBe(false);
+
+      // Optional `undefined` slot `[OptStr, undefined?]` is NOT guaranteed optional
+      const optUndefSlot: [OptStr, undefined?] = [
+        P.optional(P.string),
+        undefined,
+      ];
+      const patOptUndefSlot = {
+        a: P.intersection<unknown, [OptStr, undefined?]>(...optUndefSlot),
+      };
+      type InferredOptUndefSlot = P.infer<typeof patOptUndefSlot>;
+      type t6 = Expect<Equal<InferredOptUndefSlot, { a: string | undefined }>>;
+      expect(isMatching(patOptUndefSlot, {})).toBe(false);
+
+      // Rest spread of `(OptStr | undefined)[]` is NOT guaranteed optional
+      const restWithUndef: [OptStr, ...(OptStr | undefined)[]] = [
+        P.optional(P.string),
+        undefined,
+      ];
+      const patRestWithUndef = { a: P.intersection(...restWithUndef) };
+      type InferredRestWithUndef = P.infer<typeof patRestWithUndef>;
+      type t7 = Expect<Equal<InferredRestWithUndef, { a: string | undefined }>>;
+      expect(isMatching(patRestWithUndef, {})).toBe(false);
+
+      // Possibly-empty tuple `[OptStr?]` must stay required (0-arg intersection is not optional)
+      type InferredMaybeEmpty = P.infer<{ a: AndP<unknown, [OptStr?]> }>;
+      type t8 = Expect<Equal<InferredMaybeEmpty, { a: unknown }>>;
     });
   });
 });

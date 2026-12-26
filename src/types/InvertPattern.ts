@@ -52,9 +52,17 @@ type EveryOptionalPattern<ps> = [ps] extends [never]
       ? true
       : EveryOptionalPattern<init>
     : false
-  : ps extends readonly (infer item)[]
-  ? [IsOptionalPattern<item>] extends [true]
-    ? true
+  : ps extends readonly [(infer head)?, ...infer tail]
+  ? Equal<readonly [...ps], readonly [...tail]> extends true
+    ? ps extends readonly (infer item)[]
+      ? [IsOptionalPattern<item>] extends [true]
+        ? true
+        : false
+      : false
+    : [IsOptionalPattern<head>] extends [true]
+    ? tail extends readonly []
+      ? true
+      : EveryOptionalPattern<tail>
     : false
   : false;
 
@@ -78,7 +86,7 @@ type IsOptionalPattern<p> = 0 extends 1 & p // inlining IsAny for perf
       ? true
       : false
     : Equal<matcherType, 'and'> extends true
-    ? subpattern extends readonly [any, ...any[]] | readonly [...any[], any]
+    ? [subpattern] extends [readonly [any, ...any[]] | readonly [...any[], any]]
       ? [EveryOptionalPattern<subpattern>] extends [true]
         ? true
         : false
