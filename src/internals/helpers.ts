@@ -38,7 +38,11 @@ export const matchPattern = (
     const matcher = pattern[symbols.matcher]();
     const { matched, selections } = matcher.match(value);
     if (matched && selections) {
-      Object.keys(selections).forEach((key) => select(key, selections[key]));
+      const keys = Object.keys(selections);
+      for (let i = 0; i < keys.length; i++) {
+        const key = keys[i];
+        select(key, selections[key]);
+      }
     }
     return matched;
   }
@@ -49,68 +53,88 @@ export const matchPattern = (
     // Tuple pattern
     if (Array.isArray(pattern)) {
       if (!Array.isArray(value)) return false;
-      let startPatterns = [];
-      let endPatterns = [];
-      let variadicPatterns: AnyMatcher[] = [];
 
-      for (const i of pattern.keys()) {
+      const patternLength = pattern.length;
+
+      // Single pass over the pattern's elements. Start patterns are only
+      // collected once a variadic matcher is found, so non-variadic tuples
+      // don't allocate any array.
+      let startPatterns: any[] | null = null;
+      let endPatterns: any[] | null = null;
+      let variadicPatterns: AnyMatcher[] | null = null;
+
+      for (let i = 0; i < patternLength; i++) {
         const subpattern = pattern[i];
         if (isMatcher(subpattern) && subpattern[symbols.isVariadic]) {
+          if (variadicPatterns === null) {
+            variadicPatterns = [];
+            startPatterns = [];
+            for (let j = 0; j < i; j++) startPatterns.push(pattern[j]);
+          }
           variadicPatterns.push(subpattern);
-        } else if (variadicPatterns.length) {
+        } else if (variadicPatterns !== null) {
+          if (endPatterns === null) endPatterns = [];
           endPatterns.push(subpattern);
-        } else {
-          startPatterns.push(subpattern);
         }
       }
 
-      if (variadicPatterns.length) {
-        if (variadicPatterns.length > 1) {
-          throw new Error(
-            `Pattern error: Using \`...P.array(...)\` several times in a single pattern is not allowed.`
-          );
+      if (variadicPatterns === null) {
+        // Non-variadic tuple: match elements index-wise.
+        // `i in pattern` preserves Array#every's hole-skipping on sparse patterns.
+        if (patternLength !== value.length) return false;
+        for (let i = 0; i < patternLength; i++) {
+          if (!(i in pattern)) continue;
+          if (!matchPattern(pattern[i], value[i], select)) return false;
         }
+        return true;
+      }
 
-        if (value.length < startPatterns.length + endPatterns.length) {
-          return false;
-        }
-
-        const startValues = value.slice(0, startPatterns.length);
-        const endValues =
-          endPatterns.length === 0 ? [] : value.slice(-endPatterns.length);
-        const middleValues = value.slice(
-          startPatterns.length,
-          endPatterns.length === 0 ? Infinity : -endPatterns.length
-        );
-
-        return (
-          startPatterns.every((subPattern, i) =>
-            matchPattern(subPattern, startValues[i], select)
-          ) &&
-          endPatterns.every((subPattern, i) =>
-            matchPattern(subPattern, endValues[i], select)
-          ) &&
-          (variadicPatterns.length === 0
-            ? true
-            : matchPattern(variadicPatterns[0], middleValues, select))
+      if (variadicPatterns.length > 1) {
+        throw new Error(
+          `Pattern error: Using \`...P.array(...)\` several times in a single pattern is not allowed.`
         );
       }
 
-      return pattern.length === value.length
-        ? pattern.every((subPattern, i) =>
-            matchPattern(subPattern, value[i], select)
-          )
-        : false;
-    }
+      const starts = startPatterns!;
+      const ends = endPatterns === null ? [] : endPatterns;
 
-    return Reflect.ownKeys(pattern).every((k): boolean => {
-      const subPattern = pattern[k];
+      if (value.length < starts.length + ends.length) {
+        return false;
+      }
+
+      const startValues = value.slice(0, starts.length);
+      const endValues =
+        ends.length === 0 ? [] : value.slice(-ends.length);
+      const middleValues = value.slice(
+        starts.length,
+        ends.length === 0 ? Infinity : -ends.length
+      );
 
       return (
-        (k in value || isOptionalPattern(subPattern)) &&
-        matchPattern(subPattern, value[k], select)
+        starts.every((subPattern, i) =>
+          matchPattern(subPattern, startValues[i], select)
+        ) &&
+        ends.every((subPattern, i) =>
+          matchPattern(subPattern, endValues[i], select)
+        ) &&
+        matchPattern(variadicPatterns[0], middleValues, select)
       );
-    });
+    }
+
+    // Object pattern: iterate keys with a loop to avoid allocating a closure.
+    const keys = Reflect.ownKeys(pattern);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      const subPattern = pattern[k];
+
+      if (
+        !((k in value || isOptionalPattern(subPattern)) &&
+          matchPattern(subPattern, value[k], select))
+      ) {
+        return false;
+      }
+    }
+    return true;
   }
 
   return Object.is(value, pattern);
