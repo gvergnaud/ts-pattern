@@ -56,31 +56,31 @@ export const matchPattern = (
 
       const patternLength = pattern.length;
 
-      // Single pass over the pattern's elements. Start patterns are only
-      // collected once a variadic matcher is found, so non-variadic tuples
-      // don't allocate any array.
-      let startPatterns: any[] | null = null;
+      // Categorize elements in a single pass, reading each pattern element
+      // exactly once. Start elements are stored as they are read so that a
+      // variadic pattern can be matched from the stored copies without
+      // re-reading the pattern, matching main's getter read counts.
+      const startPatterns: any[] = [];
       let endPatterns: any[] | null = null;
       let variadicPatterns: AnyMatcher[] | null = null;
 
       for (let i = 0; i < patternLength; i++) {
         const subpattern = pattern[i];
         if (isMatcher(subpattern) && subpattern[symbols.isVariadic]) {
-          if (variadicPatterns === null) {
-            variadicPatterns = [];
-            startPatterns = [];
-            for (let j = 0; j < i; j++) startPatterns.push(pattern[j]);
-          }
+          if (variadicPatterns === null) variadicPatterns = [];
           variadicPatterns.push(subpattern);
         } else if (variadicPatterns !== null) {
           if (endPatterns === null) endPatterns = [];
           endPatterns.push(subpattern);
+        } else {
+          startPatterns.push(subpattern);
         }
       }
 
       if (variadicPatterns === null) {
-        // Non-variadic tuple: match elements index-wise.
-        // `i in pattern` preserves Array#every's hole-skipping on sparse patterns.
+        // Non-variadic tuple: match index-wise, re-reading the pattern as
+        // main's Array#every does. `i in pattern` preserves Array#every's
+        // hole-skipping on sparse patterns.
         if (patternLength !== value.length) return false;
         for (let i = 0; i < patternLength; i++) {
           if (!(i in pattern)) continue;
@@ -95,23 +95,22 @@ export const matchPattern = (
         );
       }
 
-      const starts = startPatterns!;
       const ends = endPatterns === null ? [] : endPatterns;
 
-      if (value.length < starts.length + ends.length) {
+      if (value.length < startPatterns.length + ends.length) {
         return false;
       }
 
-      const startValues = value.slice(0, starts.length);
+      const startValues = value.slice(0, startPatterns.length);
       const endValues =
         ends.length === 0 ? [] : value.slice(-ends.length);
       const middleValues = value.slice(
-        starts.length,
+        startPatterns.length,
         ends.length === 0 ? Infinity : -ends.length
       );
 
       return (
-        starts.every((subPattern, i) =>
+        startPatterns.every((subPattern, i) =>
           matchPattern(subPattern, startValues[i], select)
         ) &&
         ends.every((subPattern, i) =>

@@ -255,4 +255,107 @@ describe('matchPattern fast paths', () => {
       expect(isMatch(pattern, [1, 2])).toBe(false);
     });
   });
+
+  describe('getter read-count equivalence with main', () => {
+    // main reads each variadic tuple element exactly once (categorization,
+    // then matches from the stored copies) and each non-variadic tuple
+    // element exactly twice (categorization, then Array#every re-reads the
+    // pattern). These tests pin those counts so the fast paths cannot
+    // silently read getters more or fewer times than main.
+    const makeCountingTuple = (elements: any[]) => {
+      const counts: Record<number, number> = {};
+      const target = [...elements];
+      elements.forEach((_, i) => {
+        const value = target[i];
+        Object.defineProperty(target, i, {
+          get: () => {
+            counts[i] = (counts[i] || 0) + 1;
+            return value;
+          },
+          enumerable: true,
+          configurable: true,
+        });
+      });
+      return { target, counts };
+    };
+
+    it('reads each variadic start, middle and end element exactly once', () => {
+      const variadic = [...P.array(P.number)][0];
+      const { target, counts } = makeCountingTuple([
+        'start',
+        variadic,
+        'end',
+      ]);
+      expect(isMatch(target, ['start', 1, 2, 'end'])).toBe(true);
+      expect(counts[0]).toBe(1); // start
+      expect(counts[1]).toBe(1); // variadic (middle)
+      expect(counts[2]).toBe(1); // end
+    });
+
+    it('reads each element of a multi-start variadic tuple exactly once', () => {
+      const variadic = [...P.array(P.number)][0];
+      const { target, counts } = makeCountingTuple([
+        'a',
+        'b',
+        variadic,
+        'c',
+        'd',
+      ]);
+      expect(isMatch(target, ['a', 'b', 1, 2, 'c', 'd'])).toBe(true);
+      expect(counts[0]).toBe(1);
+      expect(counts[1]).toBe(1);
+      expect(counts[2]).toBe(1);
+      expect(counts[3]).toBe(1);
+      expect(counts[4]).toBe(1);
+    });
+
+    it('reads each non-variadic tuple element exactly twice', () => {
+      const { target, counts } = makeCountingTuple([
+        P.number,
+        P.string,
+        P.boolean,
+      ]);
+      expect(isMatch(target, [1, 'a', true])).toBe(true);
+      expect(counts[0]).toBe(2);
+      expect(counts[1]).toBe(2);
+      expect(counts[2]).toBe(2);
+    });
+
+    it('matches stateful non-variadic getters using the second read, like main', () => {
+      // main reads non-variadic elements during categorization and again via
+      // Array#every, matching with the second read's value.
+      let reads = 0;
+      const target = [undefined];
+      Object.defineProperty(target, '0', {
+        get: () => {
+          reads++;
+          return reads % 2 === 1 ? P.number : P.string;
+        },
+        enumerable: true,
+        configurable: true,
+      });
+      // read 1 -> P.number, read 2 -> P.string; main matches with read 2.
+      expect(isMatch(target, [42])).toBe(false);
+      expect(reads).toBe(2);
+    });
+
+    it('matches stateful variadic start getters using the first read, like main', () => {
+      // main reads variadic elements once during categorization and matches
+      // from the stored copy, i.e. with the first read's value.
+      let reads = 0;
+      const variadic = [...P.array(P.number)][0];
+      const target = [undefined, variadic];
+      Object.defineProperty(target, '0', {
+        get: () => {
+          reads++;
+          return reads % 2 === 1 ? P.number : P.string;
+        },
+        enumerable: true,
+        configurable: true,
+      });
+      // read 1 -> P.number; main matches the start element with read 1.
+      expect(isMatch(target, [42, 1, 2])).toBe(true);
+      expect(reads).toBe(1);
+    });
+  });
 });
