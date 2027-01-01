@@ -1,6 +1,6 @@
 {
   "name": "ts-pattern",
-  "version": "5.9.2",
+  "version": "5.9.3",
   "description": " The exhaustive Pattern Matching library for TypeScript.",
   "type": "module",
   "sideEffects": false,
