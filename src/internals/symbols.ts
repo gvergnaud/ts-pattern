@@ -22,6 +22,9 @@ export type unset = typeof unset;
 export const isVariadic = Symbol.for('@ts-pattern/isVariadic');
 export type isVariadic = typeof isVariadic;
 
+export const isOptional = Symbol.for('@ts-pattern/isOptional');
+export type isOptional = typeof isOptional;
+
 // can't be a symbol because this key has to be enumerable.
 export const anonymousSelectKey = '@ts-pattern/anonymous-select-key';
 export type anonymousSelectKey = typeof anonymousSelectKey;

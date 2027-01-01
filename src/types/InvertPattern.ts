@@ -26,14 +26,76 @@ import {
 } from './helpers';
 import type { Matcher, Pattern, Override, AnyMatcher } from './Pattern';
 
+type SomeOptionalPattern<ps> = [ps] extends [never]
+  ? false
+  : ps extends readonly [infer head, ...infer tail]
+  ? [IsOptionalPattern<head>] extends [true]
+    ? true
+    : SomeOptionalPattern<tail>
+  : ps extends readonly [...infer init, infer last]
+  ? [IsOptionalPattern<last>] extends [true]
+    ? true
+    : SomeOptionalPattern<init>
+  : false;
+
+type EveryOptionalPattern<ps> = [ps] extends [never]
+  ? false
+  : ps extends readonly [infer head, ...infer tail]
+  ? [IsOptionalPattern<head>] extends [true]
+    ? tail extends readonly []
+      ? true
+      : EveryOptionalPattern<tail>
+    : false
+  : ps extends readonly [...infer init, infer last]
+  ? [IsOptionalPattern<last>] extends [true]
+    ? init extends readonly []
+      ? true
+      : EveryOptionalPattern<init>
+    : false
+  : ps extends readonly [(infer head)?, ...infer tail]
+  ? Equal<readonly [...ps], readonly [...tail]> extends true
+    ? ps extends readonly (infer item)[]
+      ? [IsOptionalPattern<item>] extends [true]
+        ? true
+        : false
+      : false
+    : [IsOptionalPattern<head>] extends [true]
+    ? tail extends readonly []
+      ? true
+      : EveryOptionalPattern<tail>
+    : false
+  : false;
+
+type IsOptionalPattern<p> = 0 extends 1 & p // inlining IsAny for perf
+  ? false
+  : [p] extends [never]
+  ? false
+  : p extends Matcher<any, infer subpattern, infer matcherType>
+  ? Equal<matcherType, 'optional'> extends true
+    ? true
+    : 0 extends 1 & subpattern
+    ? false
+    : [subpattern] extends [never]
+    ? false
+    : Equal<matcherType, 'select'> extends true
+    ? [IsOptionalPattern<subpattern>] extends [true]
+      ? true
+      : false
+    : Equal<matcherType, 'or'> extends true
+    ? [SomeOptionalPattern<subpattern>] extends [true]
+      ? true
+      : false
+    : Equal<matcherType, 'and'> extends true
+    ? [subpattern] extends [readonly [any, ...any[]] | readonly [...any[], any]]
+      ? [EveryOptionalPattern<subpattern>] extends [true]
+        ? true
+        : false
+      : false
+    : false
+  : false;
+
 type OptionalKeys<p> = ValueOf<{
-  [k in keyof p]: 0 extends 1 & p[k] // inlining IsAny for perf
-    ? never
-    : p[k] extends Matcher<any, any, infer matcherType>
-    ? matcherType extends 'optional'
-      ? k
-      : never
-    : never;
+  [k in keyof p]: [IsOptionalPattern<p[k]>] extends [true] ? k : never;
 }>;
 
 type ReduceUnion<
