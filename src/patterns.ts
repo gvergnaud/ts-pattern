@@ -580,14 +580,43 @@ export function union<
       match: <UnknownInput>(value: UnknownInput | input) => {
         let selections: Record<string, unknown[]> = {};
         const selector = (key: string, value: any) => {
-          selections[key] = value;
+          Object.defineProperty(selections, key, {
+            value,
+            enumerable: true,
+            configurable: true,
+            writable: true,
+          });
         };
         flatMap(
           patterns as readonly UnknownValuePattern[],
           getSelectionKeys
         ).forEach((key) => selector(key, undefined));
-        const matched = (patterns as readonly UnknownValuePattern[]).some((p) =>
-          matchPattern(p, value, selector)
+        const matched = (patterns as readonly UnknownValuePattern[]).some(
+          (p) => {
+            // Buffer this branch's selections and only keep them if the
+            // branch matches, so a branch that selects a value and then
+            // fails on a later key doesn't leak into the handler.
+            let branchSelections: Record<string, unknown> = {};
+            const branchMatched = matchPattern(p, value, (key, v) => {
+              Object.defineProperty(branchSelections, key, {
+                value: v,
+                enumerable: true,
+                configurable: true,
+                writable: true,
+              });
+            });
+            if (branchMatched) {
+              Reflect.ownKeys(branchSelections).forEach((key) => {
+                Object.defineProperty(selections, key, {
+                  value: branchSelections[key as string],
+                  enumerable: true,
+                  configurable: true,
+                  writable: true,
+                });
+              });
+            }
+            return branchMatched;
+          }
         );
         return { matched, selections };
       },
@@ -719,10 +748,9 @@ export function select(
             selections[key] = value;
           };
           return {
-            matched:
-              !hasPattern
-                ? true
-                : matchPattern(pattern, value, selector),
+            matched: !hasPattern
+              ? true
+              : matchPattern(pattern, value, selector),
             selections: selections,
           };
         },
