@@ -44,6 +44,23 @@ export function match<const input, output = symbols.unset>(
  * The types of this class aren't public, the public type definition
  * can be found in src/types/Match.ts.
  */
+const setSelectionKey = (
+  obj: Record<string, unknown>,
+  key: string,
+  value: unknown
+) => {
+  if (key === '__proto__') {
+    Object.defineProperty(obj, key, {
+      value,
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+  } else {
+    obj[key] = value;
+  }
+};
+
 class MatchExpression<input, output> {
   constructor(private input: input, private state: MatchState<output>) {}
 
@@ -66,38 +83,24 @@ class MatchExpression<input, output> {
 
     let hasSelections = false;
     let selected: Record<string, unknown> = {};
+    let dirty = false;
+
+    const select = (key: string, value: unknown) => {
+      hasSelections = true;
+      dirty = true;
+      setSelectionKey(selected, key, value);
+    };
 
     const matched =
       patterns.some((pattern) => {
-        // Buffer this pattern's selections and only keep them if the
-        // pattern matches, so a pattern that selects a value and then
-        // fails on a later key doesn't leak into the handler when
-        // another pattern in the list matches.
-        let patternSelections: Record<string, unknown> = {};
-        let patternHasSelections = false;
-        const patternMatched = matchPattern(
-          pattern,
-          this.input,
-          (key, value) => {
-            patternHasSelections = true;
-            Object.defineProperty(patternSelections, key, {
-              value,
-              enumerable: true,
-              configurable: true,
-              writable: true,
-            });
-          }
-        );
-        if (patternMatched && patternHasSelections) {
-          hasSelections = true;
-          Reflect.ownKeys(patternSelections).forEach((key) => {
-            Object.defineProperty(selected, key, {
-              value: patternSelections[key as string],
-              enumerable: true,
-              configurable: true,
-              writable: true,
-            });
-          });
+        const patternMatched = matchPattern(pattern, this.input, select);
+        if (!patternMatched && dirty) {
+          // Every prior alternative failed and was reset, so the checkpoint
+          // state is always a pristine empty selections object: resetting to a
+          // fresh object is equivalent to rolling back each write.
+          selected = {};
+          hasSelections = false;
+          dirty = false;
         }
         return patternMatched;
       }) && (predicate ? Boolean(predicate(this.input)) : true);

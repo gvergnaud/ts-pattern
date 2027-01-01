@@ -558,6 +558,23 @@ export function intersection<
   });
 }
 
+const setSelectionKey = (
+  obj: Record<string, unknown>,
+  key: string,
+  value: unknown
+) => {
+  if (key === '__proto__') {
+    Object.defineProperty(obj, key, {
+      value,
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+  } else {
+    obj[key] = value;
+  }
+};
+
 /**
  * `P.union(...patterns)` returns a pattern which matches
  * if **at least one** of the patterns provided in parameter match the input.
@@ -579,41 +596,36 @@ export function union<
     [matcher]: () => ({
       match: <UnknownInput>(value: UnknownInput | input) => {
         let selections: Record<string, unknown[]> = {};
-        const selector = (key: string, value: any) => {
-          Object.defineProperty(selections, key, {
-            value,
-            enumerable: true,
-            configurable: true,
-            writable: true,
-          });
-        };
         flatMap(
           patterns as readonly UnknownValuePattern[],
           getSelectionKeys
-        ).forEach((key) => selector(key, undefined));
+        ).forEach((key) => setSelectionKey(selections, key, undefined));
+        // Rollback log: flat triplets [key, wasOwn, prevValue, ...], lazily allocated.
+        let log: any[] | null = null;
+        let logLen = 0;
+        const selector = (key: string, value: any) => {
+          const l = (log ??= []);
+          const wasOwn = Object.prototype.hasOwnProperty.call(selections, key);
+          l[logLen++] = key;
+          l[logLen++] = wasOwn;
+          l[logLen++] = wasOwn ? selections[key] : undefined;
+          setSelectionKey(selections, key, value);
+        };
         const matched = (patterns as readonly UnknownValuePattern[]).some(
           (p) => {
-            // Buffer this branch's selections and only keep them if the
-            // branch matches, so a branch that selects a value and then
-            // fails on a later key doesn't leak into the handler.
-            let branchSelections: Record<string, unknown> = {};
-            const branchMatched = matchPattern(p, value, (key, v) => {
-              Object.defineProperty(branchSelections, key, {
-                value: v,
-                enumerable: true,
-                configurable: true,
-                writable: true,
-              });
-            });
-            if (branchMatched) {
-              Reflect.ownKeys(branchSelections).forEach((key) => {
-                Object.defineProperty(selections, key, {
-                  value: branchSelections[key as string],
-                  enumerable: true,
-                  configurable: true,
-                  writable: true,
-                });
-              });
+            const checkpoint = logLen;
+            const branchMatched = matchPattern(p, value, selector);
+            if (!branchMatched) {
+              const l = log!;
+              while (logLen > checkpoint) {
+                logLen -= 3;
+                const key = l[logLen] as string;
+                if (l[logLen + 1]) {
+                  setSelectionKey(selections, key, l[logLen + 2]);
+                } else {
+                  delete selections[key];
+                }
+              }
             }
             return branchMatched;
           }
