@@ -195,7 +195,7 @@ export function optional<
         match: <UnknownInput>(value: UnknownInput | input) => {
           let selections: Record<string, unknown[]> = {};
           const selector = (key: string, value: any) => {
-            selections[key] = value;
+            setSelectionKey(selections, key, value);
           };
           if (value === undefined) {
             getSelectionKeys(pattern).forEach((key) =>
@@ -258,13 +258,19 @@ export function array(
 
           if (value.length === 0) {
             getSelectionKeys(pattern).forEach((key) => {
-              selections[key] = [];
+              setSelectionKey(selections, key, []);
             });
             return { matched: true, selections };
           }
 
           const selector = (key: string, value: unknown) => {
-            selections[key] = (selections[key] || []).concat([value]);
+            const previous = Object.prototype.hasOwnProperty.call(
+              selections,
+              key
+            )
+              ? selections[key]
+              : undefined;
+            setSelectionKey(selections, key, (previous || []).concat([value]));
           };
 
           let matched = true;
@@ -586,7 +592,7 @@ export function intersection<
       match: (value) => {
         let selections: Record<string, unknown[]> = {};
         const selector = (key: string, value: any) => {
-          selections[key] = value;
+          setSelectionKey(selections, key, value);
         };
         const matched = (patterns as readonly UnknownValuePattern[]).every(
           (p) => matchPattern(p, value, selector)
@@ -799,7 +805,7 @@ export function select(
             [key ?? symbols.anonymousSelectKey]: value,
           };
           const selector = (key: string, value: any) => {
-            selections[key] = value;
+            setSelectionKey(selections, key, value);
           };
           return {
             matched: !hasPattern

@@ -7,6 +7,20 @@ import {
 } from '../src/types/FindSelected';
 
 describe('select', () => {
+  it('should keep a __proto__ selection inside a select sub pattern', () => {
+    const result = match<{ a: { b: number } }>({ a: { b: 1 } })
+      .with(
+        { a: P.select('outer', { b: P.select('__proto__') }) },
+        (selection) => selection
+      )
+      .run();
+
+    expect(Object.keys(result)).toEqual(['outer', '__proto__']);
+    expect(result.outer).toEqual({ b: 1 });
+    expect(result.__proto__).toBe(1);
+    expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+  });
+
   it('should preserve __proto__ as an own named selection', () => {
     const input = { value: 1 };
     const result = match(input)
