@@ -240,6 +240,11 @@ describe('InvertPatternForExclude', () => {
     type test = Expect<Equal<inverted, Readonly<{ value: 'x' }>>>;
   });
 
+  it('should fall back for required never properties', () => {
+    type inverted = InvertPatternForExclude<{ a: never }, { a: string }>;
+    type test = Expect<Equal<inverted, Readonly<{ a?: undefined }>>>;
+  });
+
   describe('Tuples', () => {
     it('should work with tuples', () => {
       type res1 = InvertPatternForExclude<

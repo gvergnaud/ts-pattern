@@ -1131,6 +1131,36 @@ describe('exhaustive()', () => {
       expect(() => f({})).toThrow();
     });
 
+    it('exhaustive should fail for an optional undefined pattern variable', () => {
+      const f = (input: { a: undefined } | {}) => {
+        const pattern: { a?: undefined } = { a: undefined };
+        return (
+          match(input)
+            .with(pattern, () => true)
+            // @ts-expect-error The absent-key member remains unhandled.
+            .exhaustive()
+        );
+      };
+
+      expect(f({ a: undefined })).toBe(true);
+      expect(() => f({})).toThrow(NonExhaustiveError);
+    });
+
+    it('exhaustive should fail for an optional null pattern variable', () => {
+      const f = (input: { a: null } | {}) => {
+        const pattern: { a?: null } = { a: null };
+        return (
+          match(input)
+            .with(pattern, () => true)
+            // @ts-expect-error The absent-key member remains unhandled.
+            .exhaustive()
+        );
+      };
+
+      expect(f({ a: null })).toBe(true);
+      expect(() => f({})).toThrow(NonExhaustiveError);
+    });
+
     it('exhaustive should pass when using P.optional(undefined)', () => {
       const f = (input: Input) =>
         match(input)
