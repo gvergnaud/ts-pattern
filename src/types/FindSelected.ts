@@ -1,5 +1,6 @@
 import type * as symbols from '../internals/symbols';
-import type { AnyMatcher, Matcher, Pattern } from './Pattern';
+import type { AnyMatcher, MatchedValue, Matcher, Pattern } from './Pattern';
+import type { InvertPattern } from './InvertPattern';
 import type {
   Equal,
   Primitives,
@@ -92,6 +93,23 @@ type FindSelectionUnionInArray<
           >
   : output;
 
+// An `any` input has no known structure to traverse, but an explicit
+// selection still has a key and can narrow the value with a subpattern.
+type FindSelectionOnAny<p, path extends any[]> = p extends Matcher<
+  any,
+  infer pattern,
+  'select',
+  infer sel
+>
+  ? 0 extends 1 & sel
+    ? never
+    : sel extends Some<infer k>
+    ? MatchedValue<any, InvertPattern<pattern, any>> extends infer value
+      ? { [kk in k]: [value, path] } | FindSelectionUnion<value, pattern, path>
+      : never
+    : never
+  : never;
+
 // input -> pattern -> (string | number)[] -> SelectionsRecord
 export type FindSelectionUnion<
   i,
@@ -99,11 +117,10 @@ export type FindSelectionUnion<
   // path just serves as an id, to identify different anonymous patterns which have the same type
   path extends any[] = []
   // inlining IsAny for perf
-> = 0 extends 1 & i
+> = 0 extends 1 & p
   ? never
-  : // inlining IsAny for perf
-  0 extends 1 & p
-  ? never
+  : 0 extends 1 & i
+  ? FindSelectionOnAny<p, path>
   : p extends Primitives
   ? never
   : p extends Matcher<any, infer pattern, infer matcherType, infer sel>

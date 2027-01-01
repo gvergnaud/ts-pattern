@@ -83,6 +83,46 @@ describe('select', () => {
     ).toEqual('some data20');
   });
 
+  it('should select an any-valued field instead of its parent', () => {
+    const input: { data: any } = { data: 42 };
+
+    expect(
+      match(input)
+        .with({ data: P.select() }, (value, parent) => {
+          type t = Expect<Equal<typeof value, any>>;
+          type t2 = Expect<Equal<typeof parent, typeof input>>;
+          return value;
+        })
+        .run()
+    ).toEqual(42);
+  });
+
+  it('should keep any-valued named selections alongside typed fields', () => {
+    const input: { data: any; id: number } = { data: 'ok', id: 1 };
+
+    expect(
+      match(input)
+        .with({ data: P.select('payload'), id: P.select('id') }, (picked) => {
+          type t = Expect<Equal<typeof picked, { payload: any; id: number }>>;
+          return picked;
+        })
+        .run()
+    ).toEqual({ payload: 'ok', id: 1 });
+  });
+
+  it('should narrow an any-valued selection with a subpattern', () => {
+    const read = (input: { data: any }) =>
+      match(input)
+        .with({ data: P.select(P.string) }, (value) => {
+          type t = Expect<Equal<typeof value, string>>;
+          return value;
+        })
+        .otherwise(() => null);
+
+    expect(read({ data: 'ok' })).toEqual('ok');
+    expect(read({ data: 42 })).toBeNull();
+  });
+
   it('should work with primitive types', () => {
     expect(
       match<string, string>('hello')
