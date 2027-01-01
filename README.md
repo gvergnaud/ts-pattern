@@ -1666,14 +1666,25 @@ Note that most of the time, the `match` and `isMatching` functions perform narro
 
 ### `P.Pattern`
 
-`P.Pattern<T>` is the type of all possible pattern for a generic type `T`.
+`P.Pattern<T>` is the type of all possible patterns for a generic type `T`.
+
+Use it as a constraint with `satisfies` to check a pattern without widening its type to `P.Pattern<T>`. A type annotation can prevent TS-Pattern from inferring the correct handler parameter type. Use `as const` to preserve literal types when needed.
 
 ```ts
 type User = { name: string; age: number };
 
-const userPattern: Pattern<User> = {
+const userPattern = {
   name: 'Alice',
-};
+} as const satisfies P.Pattern<User>;
+
+const describeUser = (user: User) =>
+  match(user)
+    .with(
+      userPattern,
+      (alice /* : { name: 'Alice'; age: number } */) =>
+        `${alice.name} is ${alice.age}`
+    )
+    .otherwise(() => 'Not Alice');
 ```
 
 ### Type inference
