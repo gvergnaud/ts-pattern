@@ -457,6 +457,69 @@ describe('P.record', () => {
 
       expect(result).toEqual(['John', 'Jane']);
     });
+
+    it('should select an empty array for anonymous selections nested under symbol-keyed fields in empty records', () => {
+      const sym = Symbol('field');
+      const input: Record<string, { [sym]: number }> = {};
+      const result = match(input)
+        .with(P.record(P.string, { [sym]: P.number.select() }), (values) => {
+          type t = Expect<Equal<typeof values, number[]>>;
+          return values;
+        })
+        .otherwise(() => 'no match');
+
+      expect(result).toEqual([]);
+    });
+
+    it('should discover named selections nested under symbol-keyed fields for empty and populated records', () => {
+      const sym = Symbol('field');
+      const inputs: Record<string, { [sym]: number }>[] = [
+        {},
+        { a: { [sym]: 1 }, b: { [sym]: 2 } },
+      ];
+
+      for (const input of inputs) {
+        const result = match(input)
+          .with(
+            P.record(P.string, { [sym]: P.number.select('values') }),
+            (selections) => {
+              type t = Expect<Equal<typeof selections, { values: number[] }>>;
+              return selections;
+            }
+          )
+          .otherwise(() => 'no match');
+
+        expect(result).toEqual({
+          values: Object.values(input).map((v) => v[sym]),
+        });
+      }
+    });
+
+    it('should preserve __proto__ selections nested under symbol-keyed fields for empty and populated records', () => {
+      const sym = Symbol('field');
+      const inputs: Record<string, { [sym]: number }>[] = [
+        {},
+        { a: { [sym]: 1 }, b: { [sym]: 2 } },
+      ];
+
+      for (const input of inputs) {
+        const result = match(input)
+          .with(
+            P.record(P.string, { [sym]: P.number.select('__proto__') }),
+            (values) => {
+              type t = Expect<Equal<typeof values, { __proto__: number[] }>>;
+              return values;
+            }
+          )
+          .otherwise(() => 'no match');
+
+        expect(result).toStrictEqual({
+          ['__proto__']: Object.values(input).map((v) => v[sym]),
+        });
+        expect(Object.keys(result)).toEqual(['__proto__']);
+        expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+      }
+    });
   });
 
   describe('type inference', () => {

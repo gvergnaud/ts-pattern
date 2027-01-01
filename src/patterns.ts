@@ -492,7 +492,13 @@ export function record(
           let selections: Record<string, unknown[]> = {};
 
           const selector = (key: string, value: unknown) => {
-            selections[key] = (selections[key] || []).concat([value]);
+            const previous = Object.prototype.hasOwnProperty.call(
+              selections,
+              key
+            )
+              ? selections[key]
+              : undefined;
+            setSelectionKey(selections, key, (previous || []).concat([value]));
           };
 
           const [patternKey, patternValue] =
@@ -502,12 +508,7 @@ export function record(
             ...getSelectionKeys(patternKey),
             ...getSelectionKeys(patternValue),
           ].forEach((key) => {
-            Object.defineProperty(selections, key, {
-              value: [],
-              enumerable: true,
-              configurable: true,
-              writable: true,
-            });
+            setSelectionKey(selections, key, []);
           });
 
           const matched = recordEvery(value, (k, v) => {
