@@ -608,3 +608,40 @@ it('selects a single key per entry with a string-or-number key pattern', () => {
     .otherwise(() => []);
   expect(result).toEqual(['1', 'name']);
 });
+
+describe('P.record and arrays', () => {
+  it('does not match arrays at runtime', () => {
+    expect(
+      match<unknown>([1])
+        .with(P.record(P.number, P.number), () => 'record')
+        .otherwise(() => 'other')
+    ).toEqual('other');
+  });
+
+  it('does not consider P.record exhaustive for array inputs', () => {
+    expect(() =>
+      match<number[]>([1])
+        .with(P.record(P.number, P.number), () => 'record')
+        // @ts-expect-error: NonExhaustiveError, P.record doesn't match arrays
+        .exhaustive()
+    ).toThrow();
+
+    expect(() =>
+      match<readonly string[]>(['a'])
+        .with(P.record(P.number, P.string), () => 'record')
+        // @ts-expect-error: NonExhaustiveError, P.record doesn't match arrays
+        .exhaustive()
+    ).toThrow();
+  });
+
+  it('still narrows non-array members of a union', () => {
+    const f = (input: number[] | Record<string, number>) =>
+      match(input)
+        .with(P.array(), () => 'array')
+        .with(P.record(P.string, P.number), () => 'record')
+        .exhaustive();
+
+    expect(f([1])).toEqual('array');
+    expect(f({ a: 1 })).toEqual('record');
+  });
+});
