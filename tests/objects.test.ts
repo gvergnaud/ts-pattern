@@ -151,4 +151,75 @@ describe('Records ({})', () => {
         .otherwise(() => 'no match')
     ).toBe('matched index');
   });
+
+  it('issue #309: should not match array values against an empty object pattern', () => {
+    expect(isMatching({})([])).toBe(false);
+    expect(isMatching({})([1, 2, 3])).toBe(false);
+    expect(
+      match<any>([1, 2, 3])
+        .with({}, () => 'matched')
+        .otherwise(() => 'no match')
+    ).toBe('no match');
+  });
+
+  it('should not match array values against nested empty object patterns', () => {
+    expect(isMatching({ x: {} })({ x: [1, 2] })).toBe(false);
+    expect(
+      match<any>({ x: [1, 2] })
+        .with({ x: {} }, () => 'matched')
+        .otherwise(() => 'no match')
+    ).toBe('no match');
+    expect(
+      match<any>([[1, 2]])
+        .with([{}], () => 'matched')
+        .otherwise(() => 'no match')
+    ).toBe('no match');
+  });
+
+  it('should not match array values against symbol-keyed optional properties', () => {
+    const symbolKey = Symbol('symbol-key');
+    expect(
+      match<any>([1, 2, 3])
+        .with({ [symbolKey]: P.optional(P.string) }, () => 'matched')
+        .otherwise(() => 'no match')
+    ).toBe('no match');
+  });
+
+  it('should not match array values against optional numeric index properties', () => {
+    expect(
+      match<any>([1, 2, 3])
+        .with({ 5: P.optional(P.string) }, () => 'matched')
+        .otherwise(() => 'no match')
+    ).toBe('no match');
+  });
+
+  it('should not match keys inherited from Array.prototype', () => {
+    expect(
+      match<any>([1, 2])
+        .with({ map: P.optional(P.when(() => true)) }, () => 'matched')
+        .otherwise(() => 'no match')
+    ).toBe('no match');
+    expect(isMatching({ map: P.optional(P.when(() => true)) })([1, 2])).toBe(
+      false
+    );
+  });
+
+  it('should preserve array-property patterns: own length/index keys and selections', () => {
+    expect(isMatching({ length: 0 })([])).toBe(true);
+    expect(isMatching({ length: 3 })([1, 2, 3])).toBe(true);
+    expect(isMatching({ 0: 'a' })(['a'])).toBe(true);
+    expect(
+      match<any>([1, 2, 3])
+        .with(
+          { length: 3, customer: P.optional(P.string) },
+          () => 'matched mixed'
+        )
+        .otherwise(() => 'no match')
+    ).toBe('matched mixed');
+    expect(
+      match<any>([1, 2, 3])
+        .with({ length: P.select('len') }, ({ len }) => len)
+        .otherwise(() => 'no match')
+    ).toBe(3);
+  });
 });
