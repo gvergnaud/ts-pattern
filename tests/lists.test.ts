@@ -3,6 +3,52 @@ import { Expect, Equal } from '../src/types/helpers';
 import { Option, Blog } from './types-catalog/utils';
 
 describe('List ([a])', () => {
+  it('selects __proto__ as an own property from a populated array', () => {
+    const result = match<number[]>([1, 2])
+      .with(P.array(P.select('__proto__', P.number)), (selection) => selection)
+      .run();
+
+    expect(Object.keys(result)).toEqual(['__proto__']);
+    expect(result.__proto__).toEqual([1, 2]);
+    expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+  });
+
+  it('selects __proto__ as an own property from an empty array', () => {
+    const result = match<number[]>([])
+      .with(P.array(P.select('__proto__', P.number)), (selection) => selection)
+      .run();
+
+    expect(Object.keys(result)).toEqual(['__proto__']);
+    expect(result.__proto__).toEqual([]);
+    expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+  });
+
+  it('selects keys inherited from Object.prototype from a populated array', () => {
+    const result = match<number[]>([1, 2])
+      .with(
+        P.array(P.select('constructor', P.number)),
+        (selection) => selection
+      )
+      .run();
+
+    expect(Object.keys(result)).toEqual(['constructor']);
+    expect(result.constructor).toEqual([1, 2]);
+    expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+  });
+
+  it('selects __proto__ as an own property from a variadic tuple', () => {
+    const result = match<number[]>([1, 2, 3])
+      .with(
+        [P.number, ...P.array(P.select('__proto__', P.number))],
+        (selection) => selection
+      )
+      .otherwise(() => null);
+
+    expect(Object.keys(result!)).toEqual(['__proto__']);
+    expect(result!.__proto__).toEqual([2, 3]);
+    expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+  });
+
   it('should match list patterns', () => {
     let httpResult = {
       id: 20,

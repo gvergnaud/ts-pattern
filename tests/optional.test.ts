@@ -2,6 +2,23 @@ import { match, P } from '../src';
 import { Equal, Expect } from '../src/types/helpers';
 
 describe('optional', () => {
+  it('selects __proto__ as an own property', () => {
+    const f = (input: { a?: number }) =>
+      match(input)
+        .with({ a: P.optional(P.select('__proto__', P.number)) }, (s) => s)
+        .run();
+
+    for (const [input, expected] of [
+      [{ a: 1 }, 1],
+      [{}, undefined],
+    ] as const) {
+      const result = f(input);
+      expect(Object.keys(result)).toEqual(['__proto__']);
+      expect(result.__proto__).toBe(expected);
+      expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+    }
+  });
+
   it('should match even if the sub pattern is undefined', () => {
     type Input = { a?: 'cool' } | { b: 'lol' };
 

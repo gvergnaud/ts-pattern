@@ -2,6 +2,19 @@ import { match, P } from '../src';
 import { Equal, Expect } from '../src/types/helpers';
 
 describe('and, and or patterns', () => {
+  it('should select __proto__ as an own property in P.intersection', () => {
+    const result = match<{ a: number }>({ a: 1 })
+      .with(
+        { a: P.intersection(P.number, P.select('__proto__')) },
+        (selection) => selection
+      )
+      .run();
+
+    expect(Object.keys(result)).toEqual(['__proto__']);
+    expect(result.__proto__).toBe(1);
+    expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+  });
+
   type A = {
     type: 'a';
     value: [
