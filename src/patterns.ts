@@ -492,13 +492,33 @@ export function record(
           let selections: Record<string, unknown[]> = {};
 
           const selector = (key: string, value: unknown) => {
-            selections[key] = (selections[key] || []).concat([value]);
+            const previous = Object.prototype.hasOwnProperty.call(
+              selections,
+              key
+            )
+              ? selections[key]
+              : undefined;
+            setSelectionKey(selections, key, (previous || []).concat([value]));
           };
 
           const [patternKey, patternValue] =
             args.length === 1 ? [string, args[0]] : args;
 
-          const matched = recordEvery(value, (k, v) => {
+          // Initialize selection keys only when the record is empty,
+          // mirroring P.set/P.map. Own keys are hoisted and shared with
+          // recordEveryKeys to avoid enumerating them twice.
+          const valueKeys = Reflect.ownKeys(value);
+          if (valueKeys.length === 0) {
+            [
+              ...getSelectionKeys(patternKey),
+              ...getSelectionKeys(patternValue),
+            ].forEach((key) => {
+              setSelectionKey(selections, key, []);
+            });
+            return { matched: true, selections };
+          }
+
+          const matched = recordEveryKeys(value, valueKeys, (k, v) => {
             // since number keys are coerced to strings, we need to coerce them back to numbers if the pattern is `number`
             const coercedKey =
               typeof k === 'string' && !Number.isNaN(Number(k))
@@ -526,11 +546,11 @@ export function record(
   });
 }
 
-const recordEvery = <K extends PropertyKey, T>(
+const recordEveryKeys = <K extends PropertyKey, T>(
   record: Record<K, T>,
+  keys: PropertyKey[],
   predicate: (key: K, value: T) => boolean
 ) => {
-  const keys = Reflect.ownKeys(record);
   for (const key of keys) {
     if (predicate(key as K, record[key as K] as T)) continue;
     return false;
