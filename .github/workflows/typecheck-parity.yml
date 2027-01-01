@@ -1,0 +1,47 @@
+name: Typecheck parity (tsc 5.9 / TS 7 native / tsrs)
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  typecheck-parity:
+    name: Type tests on tsc 5.9.2, TypeScript 7.1.2 (native) and tsrs 7.1.1
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install native compilers (pinned, outside the repo)
+        run: npm install --no-save --no-package-lock --prefix /tmp/parity-tools typescript@7.1.2 tsrs@7.1.1
+
+      - name: Typecheck src + tests with tsc 5.9.2 (repo devDependency)
+        run: |
+          ./node_modules/.bin/tsc --version
+          ./node_modules/.bin/tsc --strict --noEmit
+          ./node_modules/.bin/tsc --project tests/tsconfig.json --noEmit
+
+      - name: Typecheck src + tests with TypeScript 7.1.2 (native)
+        run: |
+          /tmp/parity-tools/node_modules/.bin/tsc --version
+          /tmp/parity-tools/node_modules/.bin/tsc --strict --noEmit
+          /tmp/parity-tools/node_modules/.bin/tsc --project tests/tsconfig.json --noEmit
+
+      - name: Typecheck src + tests with tsrs 7.1.1 (native)
+        run: |
+          /tmp/parity-tools/node_modules/.bin/tsrs --version
+          /tmp/parity-tools/node_modules/.bin/tsrs --strict --noEmit
+          /tmp/parity-tools/node_modules/.bin/tsrs --project tests/tsconfig.json --noEmit
