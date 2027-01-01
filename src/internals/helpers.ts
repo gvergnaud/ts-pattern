@@ -122,6 +122,16 @@ export const matchPattern = (
 
     // Object pattern: iterate keys with a loop to avoid allocating a closure.
     const keys = Reflect.ownKeys(pattern);
+    if (Array.isArray(value)) {
+      let hasOwnKey = false;
+      for (let i = 0; i < keys.length; i++) {
+        if (Object.hasOwn(value, keys[i])) {
+          hasOwnKey = true;
+          break;
+        }
+      }
+      if (!hasOwnKey) return false;
+    }
     for (let i = 0; i < keys.length; i++) {
       const k = keys[i];
       const subPattern = pattern[k];
