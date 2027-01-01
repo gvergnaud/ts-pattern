@@ -6,7 +6,11 @@ export class NonExhaustiveError extends Error {
   constructor(public input: unknown) {
     let displayedValue;
     try {
-      displayedValue = JSON.stringify(input);
+      if (typeof input === 'number') {
+        displayedValue = Object.is(input, -0) ? '-0' : String(input);
+      } else {
+        displayedValue = JSON.stringify(input);
+      }
     } catch (e) {
       try {
         displayedValue = String(input);

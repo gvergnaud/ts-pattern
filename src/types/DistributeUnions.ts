@@ -76,6 +76,11 @@ export type FindUnionsMany<
  *  path: string[]
  * }
  * FindUnions :: Pattern a p => a -> p -> UnionConfig[]
+ *
+ * Note: the element order of the returned tuple is compiler-dependent. It is
+ * derived from union constituent order (via `Values`/`UnionToTuple`), which
+ * TypeScript does not specify, so it must not be relied on. Only the set of
+ * elements and their count are stable across compilers.
  */
 export type FindUnions<
   a,

@@ -145,33 +145,32 @@ function chainable<pattern extends Matcher<any, any, any, any, any>>(
   }) as Chainable<pattern>;
 }
 
-const variadic = <pattern extends {}>(pattern: pattern): Variadic<pattern> =>
-  Object.assign(pattern, {
-    [Symbol.iterator](): Iterator<pattern, void, undefined> {
-      let i = 0;
-      const variadicPattern = Object.assign({}, pattern, {
-        [symbols.isVariadic]: true,
-      });
-      const values: IteratorResult<pattern, void>[] = [
-        { value: variadicPattern, done: false },
-        { done: true, value: undefined },
-      ];
-      return {
-        next: () => values[i++] ?? values.at(-1)!,
-      };
-    },
-  });
+const variadic = <pattern extends {}>(pattern: pattern): Variadic<pattern> => {
+  const p = pattern as any;
+  p[Symbol.iterator] = (): Iterator<pattern, void, undefined> => {
+    let i = 0;
+    const variadicPattern = Object.assign({}, pattern, {
+      [symbols.isVariadic]: true,
+    });
+    const values: IteratorResult<pattern, void>[] = [
+      { value: variadicPattern, done: false },
+      { done: true, value: undefined },
+    ];
+    return {
+      next: () => values[i++] ?? values.at(-1)!,
+    };
+  };
+  return p;
+};
 
 function arrayChainable<pattern extends Matcher<any, any, any, any, any>>(
   pattern: pattern
 ): ArrayChainable<pattern> {
-  return Object.assign(variadic(pattern), {
-    optional: () => arrayChainable(optional(pattern)),
-    select: (key: any) =>
-      arrayChainable(
-        key === undefined ? select(pattern) : select(key, pattern)
-      ),
-  }) as any;
+  const p = variadic(pattern) as any;
+  p.optional = () => arrayChainable(optional(pattern));
+  p.select = (key: any) =>
+    arrayChainable(key === undefined ? select(pattern) : select(key, pattern));
+  return p;
 }
 
 /**
@@ -311,16 +310,27 @@ export function set<
         match: <UnknownInput>(value: UnknownInput | input) => {
           if (!(value instanceof Set)) return { matched: false };
 
-          let selections: Record<string, unknown[]> = {};
+          const selections: Record<string, unknown[]> = {};
 
           if (value.size === 0) {
+            args.forEach((pattern) => {
+              getSelectionKeys(pattern).forEach((key) => {
+                setSelectionKey(selections, key, []);
+              });
+            });
             return { matched: true, selections };
           }
 
           if (args.length === 0) return { matched: true };
 
           const selector = (key: string, value: unknown) => {
-            selections[key] = (selections[key] || []).concat([value]);
+            const previous = Object.prototype.hasOwnProperty.call(
+              selections,
+              key
+            )
+              ? selections[key]
+              : undefined;
+            setSelectionKey(selections, key, (previous || []).concat([value]));
           };
 
           const pattern = args[0];
@@ -377,14 +387,25 @@ export function map<
         match: <UnknownInput>(value: UnknownInput | input) => {
           if (!(value instanceof Map)) return { matched: false };
 
-          let selections: Record<string, unknown[]> = {};
+          const selections: Record<string, unknown[]> = {};
 
           if (value.size === 0) {
+            args.forEach((pattern) => {
+              getSelectionKeys(pattern).forEach((key) => {
+                setSelectionKey(selections, key, []);
+              });
+            });
             return { matched: true, selections };
           }
 
           const selector = (key: string, value: unknown) => {
-            selections[key] = (selections[key] || []).concat([value]);
+            const previous = Object.prototype.hasOwnProperty.call(
+              selections,
+              key
+            )
+              ? selections[key]
+              : undefined;
+            setSelectionKey(selections, key, (previous || []).concat([value]));
           };
 
           if (args.length === 0) return { matched: true };
@@ -471,13 +492,33 @@ export function record(
           let selections: Record<string, unknown[]> = {};
 
           const selector = (key: string, value: unknown) => {
-            selections[key] = (selections[key] || []).concat([value]);
+            const previous = Object.prototype.hasOwnProperty.call(
+              selections,
+              key
+            )
+              ? selections[key]
+              : undefined;
+            setSelectionKey(selections, key, (previous || []).concat([value]));
           };
 
           const [patternKey, patternValue] =
             args.length === 1 ? [string, args[0]] : args;
 
-          const matched = recordEvery(value, (k, v) => {
+          // Initialize selection keys only when the record is empty,
+          // mirroring P.set/P.map. Own keys are hoisted and shared with
+          // recordEveryKeys to avoid enumerating them twice.
+          const valueKeys = Reflect.ownKeys(value);
+          if (valueKeys.length === 0) {
+            [
+              ...getSelectionKeys(patternKey),
+              ...getSelectionKeys(patternValue),
+            ].forEach((key) => {
+              setSelectionKey(selections, key, []);
+            });
+            return { matched: true, selections };
+          }
+
+          const matched = recordEveryKeys(value, valueKeys, (k, v) => {
             // A numeric key must address the same property, e.g. "01" is not 1.
             const coercedKey =
               typeof k === 'string' && !Number.isNaN(Number(k))
@@ -506,11 +547,11 @@ export function record(
   });
 }
 
-const recordEvery = <K extends PropertyKey, T>(
+const recordEveryKeys = <K extends PropertyKey, T>(
   record: Record<K, T>,
+  keys: PropertyKey[],
   predicate: (key: K, value: T) => boolean
 ) => {
-  const keys = Reflect.ownKeys(record);
   for (const key of keys) {
     if (predicate(key as K, record[key as K] as T)) continue;
     return false;
@@ -560,6 +601,23 @@ export function intersection<
   });
 }
 
+const setSelectionKey = (
+  obj: Record<string, unknown>,
+  key: string,
+  value: unknown
+) => {
+  if (key === '__proto__') {
+    Object.defineProperty(obj, key, {
+      value,
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+  } else {
+    obj[key] = value;
+  }
+};
+
 /**
  * `P.union(...patterns)` returns a pattern which matches
  * if **at least one** of the patterns provided in parameter match the input.
@@ -581,15 +639,39 @@ export function union<
     [matcher]: () => ({
       match: <UnknownInput>(value: UnknownInput | input) => {
         let selections: Record<string, unknown[]> = {};
-        const selector = (key: string, value: any) => {
-          selections[key] = value;
-        };
         flatMap(
           patterns as readonly UnknownValuePattern[],
           getSelectionKeys
-        ).forEach((key) => selector(key, undefined));
-        const matched = (patterns as readonly UnknownValuePattern[]).some((p) =>
-          matchPattern(p, value, selector)
+        ).forEach((key) => setSelectionKey(selections, key, undefined));
+        // Rollback log: flat triplets [key, wasOwn, prevValue, ...], lazily allocated.
+        let log: any[] | null = null;
+        let logLen = 0;
+        const selector = (key: string, value: any) => {
+          const l = (log ??= []);
+          const wasOwn = Object.prototype.hasOwnProperty.call(selections, key);
+          l[logLen++] = key;
+          l[logLen++] = wasOwn;
+          l[logLen++] = wasOwn ? selections[key] : undefined;
+          setSelectionKey(selections, key, value);
+        };
+        const matched = (patterns as readonly UnknownValuePattern[]).some(
+          (p) => {
+            const checkpoint = logLen;
+            const branchMatched = matchPattern(p, value, selector);
+            if (!branchMatched) {
+              const l = log!;
+              while (logLen > checkpoint) {
+                logLen -= 3;
+                const key = l[logLen] as string;
+                if (l[logLen + 1]) {
+                  setSelectionKey(selections, key, l[logLen + 2]);
+                } else {
+                  delete selections[key];
+                }
+              }
+            }
+            return branchMatched;
+          }
         );
         return { matched, selections };
       },
@@ -721,10 +803,9 @@ export function select(
             selections[key] = value;
           };
           return {
-            matched:
-              !hasPattern
-                ? true
-                : matchPattern(pattern, value, selector),
+            matched: !hasPattern
+              ? true
+              : matchPattern(pattern, value, selector),
             selections: selections,
           };
         },

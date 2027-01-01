@@ -365,6 +365,47 @@ describe('P.record', () => {
   });
 
   describe('select', () => {
+    it('should select an empty array of keys from an empty record', () => {
+      const input: unknown = {};
+      const result = match(input)
+        .with(P.record(P.string.select(), P.number), (keys) => {
+          type t = Expect<Equal<typeof keys, string[]>>;
+          return keys;
+        })
+        .otherwise(() => 'no match');
+
+      expect(result).toEqual([]);
+    });
+
+    it('should select an empty array of values from an empty record', () => {
+      const input: Record<string, { name: string }> = {};
+      const result = match(input)
+        .with(P.record({ name: P.string.select() }), (names) => {
+          type t = Expect<Equal<typeof names, string[]>>;
+          return names;
+        })
+        .otherwise(() => 'no match');
+
+      expect(result).toEqual([]);
+    });
+
+    it('should initialize named key and value selections for an empty record', () => {
+      const input: unknown = {};
+      const result = match(input)
+        .with(
+          P.record(P.string.select('keys'), P.number.select('values')),
+          (selections) => {
+            type t = Expect<
+              Equal<typeof selections, { keys: string[]; values: number[] }>
+            >;
+            return selections;
+          }
+        )
+        .otherwise(() => 'no match');
+
+      expect(result).toEqual({ keys: [], values: [] });
+    });
+
     it('should select all keys as an array when select is used in the key position', () => {
       const input: unknown = { a: 1, b: 2 };
       const result = match(input)
@@ -375,6 +416,40 @@ describe('P.record', () => {
         .otherwise(() => 'no match');
 
       expect(result).toEqual(['a', 'b']);
+    });
+
+    it('should preserve __proto__ key selections for empty and populated records', () => {
+      const inputs: Record<string, number>[] = [{}, { a: 1, b: 2 }];
+
+      for (const input of inputs) {
+        const result = match(input)
+          .with(P.record(P.string.select('__proto__'), P.number), (keys) => {
+            type t = Expect<Equal<typeof keys, { __proto__: string[] }>>;
+            return keys;
+          })
+          .otherwise(() => 'no match');
+
+        expect(result).toStrictEqual({ ['__proto__']: Object.keys(input) });
+        expect(Object.keys(result)).toEqual(['__proto__']);
+        expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+      }
+    });
+
+    it('should preserve __proto__ value selections for empty and populated records', () => {
+      const inputs: Record<string, number>[] = [{}, { a: 1, b: 2 }];
+
+      for (const input of inputs) {
+        const result = match(input)
+          .with(P.record(P.number.select('__proto__')), (values) => {
+            type t = Expect<Equal<typeof values, { __proto__: number[] }>>;
+            return values;
+          })
+          .otherwise(() => 'no match');
+
+        expect(result).toStrictEqual({ ['__proto__']: Object.values(input) });
+        expect(Object.keys(result)).toEqual(['__proto__']);
+        expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+      }
     });
 
     it('should select all values as an array when select is used in the value position', () => {
@@ -405,6 +480,69 @@ describe('P.record', () => {
         .otherwise(() => 'no match');
 
       expect(result).toEqual(['John', 'Jane']);
+    });
+
+    it('should select an empty array for anonymous selections nested under symbol-keyed fields in empty records', () => {
+      const sym = Symbol('field');
+      const input: Record<string, { [sym]: number }> = {};
+      const result = match(input)
+        .with(P.record(P.string, { [sym]: P.number.select() }), (values) => {
+          type t = Expect<Equal<typeof values, number[]>>;
+          return values;
+        })
+        .otherwise(() => 'no match');
+
+      expect(result).toEqual([]);
+    });
+
+    it('should discover named selections nested under symbol-keyed fields for empty and populated records', () => {
+      const sym = Symbol('field');
+      const inputs: Record<string, { [sym]: number }>[] = [
+        {},
+        { a: { [sym]: 1 }, b: { [sym]: 2 } },
+      ];
+
+      for (const input of inputs) {
+        const result = match(input)
+          .with(
+            P.record(P.string, { [sym]: P.number.select('values') }),
+            (selections) => {
+              type t = Expect<Equal<typeof selections, { values: number[] }>>;
+              return selections;
+            }
+          )
+          .otherwise(() => 'no match');
+
+        expect(result).toEqual({
+          values: Object.values(input).map((v) => v[sym]),
+        });
+      }
+    });
+
+    it('should preserve __proto__ selections nested under symbol-keyed fields for empty and populated records', () => {
+      const sym = Symbol('field');
+      const inputs: Record<string, { [sym]: number }>[] = [
+        {},
+        { a: { [sym]: 1 }, b: { [sym]: 2 } },
+      ];
+
+      for (const input of inputs) {
+        const result = match(input)
+          .with(
+            P.record(P.string, { [sym]: P.number.select('__proto__') }),
+            (values) => {
+              type t = Expect<Equal<typeof values, { __proto__: number[] }>>;
+              return values;
+            }
+          )
+          .otherwise(() => 'no match');
+
+        expect(result).toStrictEqual({
+          ['__proto__']: Object.values(input).map((v) => v[sym]),
+        });
+        expect(Object.keys(result)).toEqual(['__proto__']);
+        expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+      }
     });
   });
 
@@ -631,4 +769,41 @@ it('selects a single key per entry with a string-or-number key pattern', () => {
     )
     .otherwise(() => []);
   expect(result).toEqual(['1', 'name']);
+});
+
+describe('P.record and arrays', () => {
+  it('does not match arrays at runtime', () => {
+    expect(
+      match<unknown>([1])
+        .with(P.record(P.number, P.number), () => 'record')
+        .otherwise(() => 'other')
+    ).toEqual('other');
+  });
+
+  it('does not consider P.record exhaustive for array inputs', () => {
+    expect(() =>
+      match<number[]>([1])
+        .with(P.record(P.number, P.number), () => 'record')
+        // @ts-expect-error: NonExhaustiveError, P.record doesn't match arrays
+        .exhaustive()
+    ).toThrow();
+
+    expect(() =>
+      match<readonly string[]>(['a'])
+        .with(P.record(P.number, P.string), () => 'record')
+        // @ts-expect-error: NonExhaustiveError, P.record doesn't match arrays
+        .exhaustive()
+    ).toThrow();
+  });
+
+  it('still narrows non-array members of a union', () => {
+    const f = (input: number[] | Record<string, number>) =>
+      match(input)
+        .with(P.array(), () => 'array')
+        .with(P.record(P.string, P.number), () => 'record')
+        .exhaustive();
+
+    expect(f([1])).toEqual('array');
+    expect(f({ a: 1 })).toEqual('record');
+  });
 });

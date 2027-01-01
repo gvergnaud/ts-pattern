@@ -11,6 +11,39 @@ import {
 
 describe('exhaustive()', () => {
   describe('should exclude matched patterns from subsequent `.with()` clauses', () => {
+    it('does not exclude all numbers when a guarded pattern only matches some', () => {
+      const isNumber = (x: unknown): x is number => typeof x === 'number';
+      const partial = match<number | string>(1).with(
+        P.number.gt(10),
+        isNumber,
+        () => 'large'
+      );
+
+      const result = partial.otherwise((x) => {
+        type t = Expect<Equal<typeof x, number | string>>;
+        return x;
+      });
+      expect(result).toBe(1);
+
+      expect(() =>
+        partial
+          .with(P.string, () => 'text')
+          // @ts-expect-error Numbers up to 10 are still unhandled.
+          .exhaustive()
+      ).toThrow(NonExhaustiveError);
+    });
+
+    it('excludes only values matched by both the pattern and the guard', () => {
+      const isAB = (x: string): x is 'a' | 'b' => x === 'a' || x === 'b';
+      const result = match<'a' | 'b' | 'c'>('b')
+        .with(P.union('a', 'c'), isAB, () => 'a')
+        .otherwise((x) => {
+          type t = Expect<Equal<typeof x, 'b' | 'c'>>;
+          return x;
+        });
+      expect(result).toBe('b');
+    });
+
     it('string literals', () => {
       type Input = 'a' | 'b' | 'c';
       const input = 'b' as Input;
@@ -824,6 +857,29 @@ describe('exhaustive()', () => {
       }
     });
 
+    it.each([
+      [NaN, 'NaN'],
+      [Infinity, 'Infinity'],
+      [-Infinity, '-Infinity'],
+      [-0, '-0'],
+    ] as const)(
+      'reports the unmatched number %s without losing its value',
+      (input, expected) => {
+        expect.assertions(2);
+        try {
+          match<number>(input)
+            .with(0, () => 0)
+            .run();
+        } catch (error) {
+          if (!(error instanceof NonExhaustiveError)) throw error;
+          expect(error.input).toBe(input);
+          expect(error.message).toBe(
+            `Pattern matching error: no pattern matches value ${expected}`
+          );
+        }
+      }
+    );
+
     it('preserves NonExhaustiveError when the input cannot be serialized or coerced', () => {
       const circular = Object.create(null);
       circular.self = circular;
@@ -1073,6 +1129,36 @@ describe('exhaustive()', () => {
       expect(f({ type: 'two' })).toBe(false);
       expect(f({ type: undefined })).toBe(true);
       expect(() => f({})).toThrow();
+    });
+
+    it('exhaustive should fail for an optional undefined pattern variable', () => {
+      const f = (input: { a: undefined } | {}) => {
+        const pattern: { a?: undefined } = { a: undefined };
+        return (
+          match(input)
+            .with(pattern, () => true)
+            // @ts-expect-error The absent-key member remains unhandled.
+            .exhaustive()
+        );
+      };
+
+      expect(f({ a: undefined })).toBe(true);
+      expect(() => f({})).toThrow(NonExhaustiveError);
+    });
+
+    it('exhaustive should fail for an optional null pattern variable', () => {
+      const f = (input: { a: null } | {}) => {
+        const pattern: { a?: null } = { a: null };
+        return (
+          match(input)
+            .with(pattern, () => true)
+            // @ts-expect-error The absent-key member remains unhandled.
+            .exhaustive()
+        );
+      };
+
+      expect(f({ a: null })).toBe(true);
+      expect(() => f({})).toThrow(NonExhaustiveError);
     });
 
     it('exhaustive should pass when using P.optional(undefined)', () => {

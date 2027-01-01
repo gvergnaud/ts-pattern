@@ -3,7 +3,7 @@ import {
   InvertPattern,
   InvertPatternForExclude,
 } from '../src/types/InvertPattern';
-import { ArrayP, GuardP, Matcher, Pattern } from '../src/types/Pattern';
+import { AndP, ArrayP, GuardP, Matcher, Pattern } from '../src/types/Pattern';
 
 describe('InvertPattern', () => {
   describe('variadic tuples', () => {
@@ -231,6 +231,18 @@ describe('InvertPatternForExclude', () => {
       { a: string; b: number } | [1, 2]
     >;
     type test1 = Expect<Equal<res1, Readonly<{ a: string }>>>;
+  });
+
+  it('should preserve the excluded type when an intersection member has no common keys', () => {
+    type pattern = AndP<unknown, [{ kind: 'a' }, { value: 'x' }]>;
+    type input = { value: 'x' };
+    type inverted = InvertPatternForExclude<pattern, input>;
+    type test = Expect<Equal<inverted, Readonly<{ value: 'x' }>>>;
+  });
+
+  it('should fall back for required never properties', () => {
+    type inverted = InvertPatternForExclude<{ a: never }, { a: string }>;
+    type test = Expect<Equal<inverted, Readonly<{ a?: undefined }>>>;
   });
 
   describe('Tuples', () => {
