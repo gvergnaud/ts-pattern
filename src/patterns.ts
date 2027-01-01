@@ -558,6 +558,23 @@ export function intersection<
   });
 }
 
+const setSelectionKey = (
+  obj: Record<string, unknown>,
+  key: string,
+  value: unknown
+) => {
+  if (key === '__proto__') {
+    Object.defineProperty(obj, key, {
+      value,
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+  } else {
+    obj[key] = value;
+  }
+};
+
 /**
  * `P.union(...patterns)` returns a pattern which matches
  * if **at least one** of the patterns provided in parameter match the input.
@@ -579,15 +596,39 @@ export function union<
     [matcher]: () => ({
       match: <UnknownInput>(value: UnknownInput | input) => {
         let selections: Record<string, unknown[]> = {};
-        const selector = (key: string, value: any) => {
-          selections[key] = value;
-        };
         flatMap(
           patterns as readonly UnknownValuePattern[],
           getSelectionKeys
-        ).forEach((key) => selector(key, undefined));
-        const matched = (patterns as readonly UnknownValuePattern[]).some((p) =>
-          matchPattern(p, value, selector)
+        ).forEach((key) => setSelectionKey(selections, key, undefined));
+        // Rollback log: flat triplets [key, wasOwn, prevValue, ...], lazily allocated.
+        let log: any[] | null = null;
+        let logLen = 0;
+        const selector = (key: string, value: any) => {
+          const l = (log ??= []);
+          const wasOwn = Object.prototype.hasOwnProperty.call(selections, key);
+          l[logLen++] = key;
+          l[logLen++] = wasOwn;
+          l[logLen++] = wasOwn ? selections[key] : undefined;
+          setSelectionKey(selections, key, value);
+        };
+        const matched = (patterns as readonly UnknownValuePattern[]).some(
+          (p) => {
+            const checkpoint = logLen;
+            const branchMatched = matchPattern(p, value, selector);
+            if (!branchMatched) {
+              const l = log!;
+              while (logLen > checkpoint) {
+                logLen -= 3;
+                const key = l[logLen] as string;
+                if (l[logLen + 1]) {
+                  setSelectionKey(selections, key, l[logLen + 2]);
+                } else {
+                  delete selections[key];
+                }
+              }
+            }
+            return branchMatched;
+          }
         );
         return { matched, selections };
       },
@@ -719,10 +760,9 @@ export function select(
             selections[key] = value;
           };
           return {
-            matched:
-              !hasPattern
-                ? true
-                : matchPattern(pattern, value, selector),
+            matched: !hasPattern
+              ? true
+              : matchPattern(pattern, value, selector),
             selections: selections,
           };
         },

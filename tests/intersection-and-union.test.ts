@@ -434,6 +434,47 @@ describe('and, and or patterns', () => {
       expect(f({ value: { type: 'c', b: true } })).toEqual('other');
     });
 
+    it('should not keep selections from a union branch that does not match', () => {
+      const result = match<{ a: string; b: string }>({ a: 'hi', b: 'yes' })
+        .with(
+          P.union(
+            { a: P.select('x', P.string), b: 'no' },
+            { a: P.string, b: P.select('y', P.string) }
+          ),
+          (selection) => selection
+        )
+        .otherwise(() => null);
+
+      expect(result).toStrictEqual({ x: undefined, y: 'yes' });
+    });
+
+    it('should handle __proto__ as a named selection key in union branches', () => {
+      const result = match<{ a: string; b: string }>({ a: 'hi', b: 'yes' })
+        .with(
+          P.union(
+            { a: P.select('__proto__', P.string), b: 'no' },
+            { a: P.string, b: P.select('__proto__', P.string) }
+          ),
+          (selection) => selection
+        )
+        .otherwise(() => null);
+
+      expect(Object.prototype.hasOwnProperty.call(result, '__proto__')).toBe(
+        true
+      );
+      expect((result as any)['__proto__']).toBe('yes');
+      expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+      expect(Object.keys(result!)).toEqual(['__proto__']);
+    });
+
+    it('should preserve Object.prototype on the handler-facing selections object in union', () => {
+      const result = match<{ a: string }>({ a: 'hi' })
+        .with(P.union({ a: P.select('x', P.string) }), (selection) => selection)
+        .otherwise(() => null);
+
+      expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+    });
+
     it('P.not should work with unions and intersections', () => {
       type Input = {
         value:

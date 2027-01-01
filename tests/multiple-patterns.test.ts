@@ -248,4 +248,41 @@ describe('Multiple patterns', () => {
       .with({ a: P.array(P.number) }, () => {})
       .exhaustive();
   });
+
+  it('should not keep selections from a pattern that does not match', () => {
+    const result = match<{ a: string; b: string }>({ a: 'hi', b: 'yes' })
+      .with(
+        { a: P.select('x', P.string), b: 'no' },
+        { a: P.string, b: P.string },
+        (selection) => selection
+      )
+      .otherwise(() => null);
+
+    expect(result).toEqual({ a: 'hi', b: 'yes' });
+  });
+
+  it('should handle __proto__ as a named selection key in multiple patterns', () => {
+    const result = match<{ a: string; b: string }>({ a: 'hi', b: 'yes' })
+      .with(
+        { a: P.select('__proto__', P.string), b: 'no' },
+        { a: P.string, b: P.select('__proto__', P.string) },
+        (selection) => selection
+      )
+      .otherwise(() => null);
+
+    expect(Object.prototype.hasOwnProperty.call(result, '__proto__')).toBe(
+      true
+    );
+    expect((result as any)['__proto__']).toBe('yes');
+    expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+    expect(Object.keys(result!)).toEqual(['__proto__']);
+  });
+
+  it('should preserve Object.prototype on the handler-facing selections object', () => {
+    const result = match<{ a: string }>({ a: 'hi' })
+      .with({ a: P.select('x', P.string) }, (selection) => selection)
+      .otherwise(() => null);
+
+    expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+  });
 });
