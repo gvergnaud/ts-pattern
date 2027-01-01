@@ -8,6 +8,7 @@ import {
   IntersectObjects,
   UpdateAt,
   IsReadonlyArray,
+  IsLiteral,
 } from '../src/types/helpers';
 
 describe('helpers', () => {
@@ -152,5 +153,39 @@ describe('helpers', () => {
     type test9 = Expect<Equal<t9, false>>;
     type t10 = IsReadonlyArray<[...any[], number]>;
     type test10 = Expect<Equal<t10, false>>;
+  });
+
+  describe('IsLiteral', () => {
+    const uniqueSym: unique symbol = Symbol();
+    const brand: unique symbol = Symbol();
+
+    type cases = [
+      Expect<Equal<IsLiteral<null>, true>>,
+      Expect<Equal<IsLiteral<undefined>, true>>,
+      Expect<Equal<IsLiteral<'a'>, true>>,
+      Expect<Equal<IsLiteral<1>, true>>,
+      Expect<Equal<IsLiteral<true>, true>>,
+      Expect<Equal<IsLiteral<1n>, true>>,
+      Expect<Equal<IsLiteral<typeof uniqueSym>, true>>,
+      Expect<Equal<IsLiteral<string>, false>>,
+      Expect<Equal<IsLiteral<number>, false>>,
+      Expect<Equal<IsLiteral<boolean>, false>>,
+      Expect<Equal<IsLiteral<bigint>, false>>,
+      Expect<Equal<IsLiteral<symbol>, false>>,
+      Expect<Equal<IsLiteral<string & { __type: 'id' }>, false>>,
+      Expect<Equal<IsLiteral<string & { __type?: 'id' }>, false>>,
+      Expect<Equal<IsLiteral<string & { readonly [brand]: 'id' }>, false>>,
+      Expect<Equal<IsLiteral<number & { readonly [brand]: 'id' }>, false>>,
+      Expect<Equal<IsLiteral<boolean & { readonly [brand]: 'id' }>, false>>,
+      Expect<Equal<IsLiteral<bigint & { readonly [brand]: 'id' }>, false>>,
+      Expect<Equal<IsLiteral<symbol & { readonly [brand]: 'id' }>, false>>,
+      Expect<Equal<IsLiteral<'a' & { readonly [brand]: 'id' }>, true>>,
+      Expect<Equal<IsLiteral<1 & { readonly [brand]: 'id' }>, true>>,
+      Expect<Equal<IsLiteral<true & { readonly [brand]: 'id' }>, true>>,
+      Expect<Equal<IsLiteral<1n & { readonly [brand]: 'id' }>, true>>,
+      Expect<
+        Equal<IsLiteral<typeof uniqueSym & { readonly [brand]: 'id' }>, true>
+      >
+    ];
   });
 });
