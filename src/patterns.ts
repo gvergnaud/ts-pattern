@@ -310,16 +310,27 @@ export function set<
         match: <UnknownInput>(value: UnknownInput | input) => {
           if (!(value instanceof Set)) return { matched: false };
 
-          let selections: Record<string, unknown[]> = {};
+          const selections: Record<string, unknown[]> = {};
 
           if (value.size === 0) {
+            args.forEach((pattern) => {
+              getSelectionKeys(pattern).forEach((key) => {
+                setSelectionKey(selections, key, []);
+              });
+            });
             return { matched: true, selections };
           }
 
           if (args.length === 0) return { matched: true };
 
           const selector = (key: string, value: unknown) => {
-            selections[key] = (selections[key] || []).concat([value]);
+            const previous = Object.prototype.hasOwnProperty.call(
+              selections,
+              key
+            )
+              ? selections[key]
+              : undefined;
+            setSelectionKey(selections, key, (previous || []).concat([value]));
           };
 
           const pattern = args[0];
@@ -376,14 +387,25 @@ export function map<
         match: <UnknownInput>(value: UnknownInput | input) => {
           if (!(value instanceof Map)) return { matched: false };
 
-          let selections: Record<string, unknown[]> = {};
+          const selections: Record<string, unknown[]> = {};
 
           if (value.size === 0) {
+            args.forEach((pattern) => {
+              getSelectionKeys(pattern).forEach((key) => {
+                setSelectionKey(selections, key, []);
+              });
+            });
             return { matched: true, selections };
           }
 
           const selector = (key: string, value: unknown) => {
-            selections[key] = (selections[key] || []).concat([value]);
+            const previous = Object.prototype.hasOwnProperty.call(
+              selections,
+              key
+            )
+              ? selections[key]
+              : undefined;
+            setSelectionKey(selections, key, (previous || []).concat([value]));
           };
 
           if (args.length === 0) return { matched: true };
