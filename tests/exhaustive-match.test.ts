@@ -918,6 +918,43 @@ describe('exhaustive()', () => {
       );
     });
 
+    it('keeps string representations when JSON.stringify returns undefined', () => {
+      const sym = Symbol('foo');
+      const fn = function myHandler() {};
+      const toJsonUndefined = {
+        toJSON() {
+          return undefined;
+        },
+      };
+      const toJsonUndefinedUnprintable = {
+        toJSON() {
+          return undefined;
+        },
+        [Symbol.toPrimitive]() {
+          throw new Error('Cannot coerce');
+        },
+      };
+
+      expect(new NonExhaustiveError(undefined).message).toBe(
+        'Pattern matching error: no pattern matches value undefined'
+      );
+      expect(new NonExhaustiveError(sym).message).toBe(
+        'Pattern matching error: no pattern matches value Symbol(foo)'
+      );
+      expect(new NonExhaustiveError(fn).message).toBe(
+        `Pattern matching error: no pattern matches value ${String(fn)}`
+      );
+      expect(new NonExhaustiveError(toJsonUndefined).message).toBe(
+        'Pattern matching error: no pattern matches value [object Object]'
+      );
+      expect(new NonExhaustiveError(toJsonUndefinedUnprintable).message).toBe(
+        'Pattern matching error: no pattern matches value <unserializable>'
+      );
+      expect(() => match<symbol>(sym).run()).toThrow(
+        'Pattern matching error: no pattern matches value Symbol(foo)'
+      );
+    });
+
     it('Matched pattern with callback error does not result in NonExhaustiveError', () => {
       expect.assertions(3);
 
