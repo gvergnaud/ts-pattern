@@ -314,6 +314,22 @@ export type InvertPatternForExclude<p, i> = [p] extends [Primitives]
   ? never
   : InvertPatternForExcludeInternal<p, i>;
 
+// True when every required property of `p` is a non-`never` literal
+// primitive type (string/number/boolean/bigint/symbol/null/undefined literals).
+// Optional, `any`, and `never` properties are excluded to preserve the
+// baseline object-path behavior.
+type AllLiteralPrimitives<p> = false extends {
+  [k in keyof p]-?: 0 extends 1 & p[k]
+    ? false
+    : {} extends Pick<p, k>
+    ? false
+    : [p[k]] extends [never]
+    ? false
+    : IsLiteral<p[k]>;
+}[keyof p]
+  ? false
+  : true;
+
 type InvertPatternForExcludeInternal<p, i, empty = never> =
   // We need to prevent distribution because the boolean
   // type is a union of literal as well as a Primitive type
@@ -395,6 +411,21 @@ type InvertPatternForExcludeInternal<p, i, empty = never> =
     : IsPlainObject<p> extends true
     ? Equal<{}, p> extends true
       ? {}
+      : // Fast path: when every required property of `p` is a non-`any`,
+      // non-`never` literal primitive, the inverted-for-exclude mapped type
+      // does not depend on the input member: each property inverts to itself
+      // whatever `i[k]` is, and keys missing from a member fall back to
+      // `InvertPatternInternal<p[k], unknown>`, which is also `p[k]`.
+      // Writing the mapped type without referencing `i` lets the
+      // checker's instantiation cache collapse the per-member copies
+      // into a single type, instead of building one mapped type per
+      // (pattern, input member) pair in multi-pattern `.with()` calls.
+      AllLiteralPrimitives<p> extends true
+      ? i extends object
+        ? [keyof p & keyof i] extends [never]
+          ? empty
+          : { readonly [k in keyof p]: p[k] }
+        : empty
       : i extends object
       ? [keyof p & keyof i] extends [never]
         ? empty
