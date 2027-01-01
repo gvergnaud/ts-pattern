@@ -377,6 +377,22 @@ Alternatively, you can use `.otherwise()`, which takes an handler function retur
   .otherwise(() => state);
 ```
 
+### Asynchronous handlers
+
+Handlers can return promises, including when written as `async` functions. The
+value returned by the selected handler is the result of the match expression.
+Await the result of `.exhaustive()` or `.otherwise()`, not the unfinished match
+builder. If handlers return a mixture of plain values and promises, `await`
+handles either.
+
+```ts
+const load = async (source: 'cache' | 'network') =>
+  await match(source)
+    .with('cache', () => 'cached')
+    .with('network', async () => 'loaded')
+    .exhaustive();
+```
+
 ### Matching several patterns
 
 As you may know, `switch` statements allow handling several cases with
