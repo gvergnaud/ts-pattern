@@ -117,7 +117,13 @@ type InvertPatternInternal<p, input> = 0 extends 1 & p
       infer narrowedOrFn
     >
   ? {
-      not: DeepExclude<input, InvertPatternInternal<subpattern, input>>;
+      not: DeepExclude<
+        input,
+        // Only exclude both empty tuple types when the pattern is always empty.
+        Equal<Readonly<subpattern>, readonly []> extends true
+          ? readonly []
+          : InvertPatternInternal<subpattern, input>
+      >;
       select: InvertPatternInternal<subpattern, input>;
       array: InvertPatternInternal<subpattern, ReadonlyArrayValue<input>>[];
       record: subpattern extends [infer pk, infer pv]

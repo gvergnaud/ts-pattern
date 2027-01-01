@@ -3,6 +3,44 @@ import { match, P } from '../src';
 import { Option } from './types-catalog/utils';
 
 describe('not', () => {
+  it('excludes the empty tuple from readonly arrays (#231)', () => {
+    const first = (xs: readonly number[]) =>
+      match(xs)
+        .with(P.not([]), (ys) => {
+          type t = Expect<Equal<typeof ys, readonly [number, ...number[]]>>;
+          return ys[0];
+        })
+        .otherwise(() => null);
+
+    expect(first([])).toBeNull();
+    expect(first([1, 2])).toBe(1);
+  });
+
+  it('keeps mutable arrays mutable when excluding the empty tuple', () => {
+    const first = (xs: number[]) =>
+      match(xs)
+        .with(P.not([]), (ys) => {
+          type t = Expect<Equal<typeof ys, [number, ...number[]]>>;
+          return ys[0];
+        })
+        .otherwise(() => null);
+
+    expect(first([1])).toBe(1);
+  });
+
+  it('keeps empty inputs possible when the negated pattern varies', () => {
+    const first = (xs: readonly number[], p: readonly [] | readonly [1]) =>
+      match(xs)
+        .with(P.not(p), (ys) => {
+          type t = Expect<Equal<(typeof ys)[0], number | undefined>>;
+          return ys[0];
+        })
+        .otherwise(() => null);
+
+    expect(first([], [1])).toBeUndefined();
+    expect(first([], [])).toBeNull();
+  });
+
   it('should work at the top level', () => {
     const get = (x: unknown): string =>
       match(x)
