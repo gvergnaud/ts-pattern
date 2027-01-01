@@ -8,11 +8,43 @@ import {
 import { Equal, Expect } from '../src/types/helpers';
 import { Option } from './types-catalog/utils';
 
+/**
+ * `FindUnions` and `FindUnionsMany` build their result tuples with
+ * `UnionToTuple`, whose element order depends on the compiler's union
+ * constituent order, which TypeScript does not specify. `EqualUnordered`
+ * compares two such tuples without relying on element order, while still
+ * checking the exact set of elements and their count, so missing or
+ * duplicated elements still fail.
+ */
+type EqualUnordered<a extends readonly any[], b extends readonly any[]> = Equal<
+  [a[number], a['length']],
+  [b[number], b['length']]
+>;
+
+/**
+ * `NormalizeSubUnions` applies the same order-insensitive comparison to every
+ * `subUnions` tuple nested inside a `FindUnions` result: each `subUnions`
+ * tuple is replaced by a `[union of elements, length]` pair, so nested
+ * configurations can be compared exactly without relying on their
+ * compiler-dependent element order. Paths and values are left untouched.
+ */
+type NormalizeSubUnions<T> = T extends {
+  value: infer V;
+  subUnions: infer S extends readonly any[];
+}
+  ? { value: V; subUnions: [NormalizeSubUnions<S[number]>, S['length']] }
+  : T extends { cases: infer C; path: infer P }
+  ? { cases: NormalizeSubUnions<C>; path: P }
+  : T extends readonly any[]
+  ? { [K in keyof T]: NormalizeSubUnions<T[K]> }
+  : T;
+
 describe('FindAllUnions', () => {
   it('should correctly find all unions on an object', () => {
     type res1 = FindUnions<{ a: 1 | 2; b: 3 | 4; c: 6 | 7 }, { a: 1; b: 3 }>;
+    // Element order comes from UnionToTuple and is compiler-dependent.
     type test1 = Expect<
-      Equal<
+      EqualUnordered<
         res1,
         [
           {
@@ -51,8 +83,9 @@ describe('FindAllUnions', () => {
       },
       { a: 1; b: 3; c: 5 }
     >;
+    // Element order comes from UnionToTuple and is compiler-dependent.
     type test2 = Expect<
-      Equal<
+      EqualUnordered<
         res2,
         [
           {
@@ -110,8 +143,9 @@ describe('FindAllUnions', () => {
       }
     >;
 
+    // Element order comes from UnionToTuple and is compiler-dependent.
     type test3 = Expect<
-      Equal<
+      EqualUnordered<
         res3,
         [
           {
@@ -182,45 +216,50 @@ describe('FindAllUnions', () => {
       { a: { b: { e: 7 | 8; f: 9 | 10 } } } | { c: 11 | 12 },
       { a: { b: { e: 7; f: 9 } } }
     >;
+    // The top-level tuple has a single element (guaranteed order), but its
+    // nested `subUnions` tuple is built with UnionToTuple: its element order
+    // is compiler-dependent, so both sides are normalized before comparison.
     type test4 = Expect<
       Equal<
-        res4,
-        [
-          {
-            cases:
-              | {
-                  value: { a: { b: { e: 7 | 8; f: 9 | 10 } } };
-                  subUnions: [
-                    {
-                      cases:
-                        | {
-                            value: 7;
-                            subUnions: [];
-                          }
-                        | {
-                            value: 8;
-                            subUnions: [];
-                          };
-                      path: ['a', 'b', 'e'];
-                    },
-                    {
-                      cases:
-                        | {
-                            value: 9;
-                            subUnions: [];
-                          }
-                        | {
-                            value: 10;
-                            subUnions: [];
-                          };
-                      path: ['a', 'b', 'f'];
-                    }
-                  ];
-                }
-              | { value: { c: 11 | 12 }; subUnions: [] };
-            path: [];
-          }
-        ]
+        NormalizeSubUnions<res4>,
+        NormalizeSubUnions<
+          [
+            {
+              cases:
+                | {
+                    value: { a: { b: { e: 7 | 8; f: 9 | 10 } } };
+                    subUnions: [
+                      {
+                        cases:
+                          | {
+                              value: 7;
+                              subUnions: [];
+                            }
+                          | {
+                              value: 8;
+                              subUnions: [];
+                            };
+                        path: ['a', 'b', 'e'];
+                      },
+                      {
+                        cases:
+                          | {
+                              value: 9;
+                              subUnions: [];
+                            }
+                          | {
+                              value: 10;
+                              subUnions: [];
+                            };
+                        path: ['a', 'b', 'f'];
+                      }
+                    ];
+                  }
+                | { value: { c: 11 | 12 }; subUnions: [] };
+              path: [];
+            }
+          ]
+        >
       >
     >;
 
@@ -236,8 +275,9 @@ describe('FindAllUnions', () => {
       },
       { e: 'not a union'; a: { e: 7; f: 9 }; b: 2 }
     >;
+    // Element order comes from UnionToTuple and is compiler-dependent.
     type test5 = Expect<
-      Equal<
+      EqualUnordered<
         res5,
         [
           {
@@ -281,6 +321,11 @@ describe('FindAllUnions', () => {
     >;
   });
 
+  // These assertions intentionally remain order-sensitive (plain `Equal`):
+  // unlike the plain-object inputs above, their result order is deterministic
+  // across compilers — tuple inputs are concatenated with spreads in index
+  // order, and union inputs produce a single top-level element whose
+  // `subUnions` collapse to at most one element after flattening.
   it('should correctly find all unions on a tuple', () => {
     type cases = [
       Expect<
