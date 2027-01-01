@@ -216,6 +216,155 @@ describe('and, and or patterns', () => {
       };
       expect(() => f(20)).toThrow();
     });
+
+    describe('P.intersection selection key safety (#422)', () => {
+      const inheritedMemberKeys = [
+        '__proto__',
+        'constructor',
+        'toString',
+        'valueOf',
+        'hasOwnProperty',
+      ];
+
+      it('should preserve inherited-member key selections', () => {
+        for (const key of inheritedMemberKeys) {
+          const result = match({ a: 1, b: 2 } as { a: number; b: number })
+            .with(
+              P.intersection({ a: P.select(key) }, { b: P.number }),
+              (selection) => selection
+            )
+            .otherwise(() => 'no match');
+
+          expect(Object.prototype.hasOwnProperty.call(result, key)).toBe(true);
+          expect(Object.keys(result)).toEqual([key]);
+          expect((result as any)[key]).toBe(1);
+          expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+        }
+      });
+
+      it('should preserve __proto__ selections', () => {
+        const result = match({ a: 1, b: 2 } as { a: number; b: number })
+          .with(
+            P.intersection(
+              { a: P.select('__proto__', P.number) },
+              { b: P.number }
+            ),
+            (selection) => {
+              type t = Expect<Equal<typeof selection, { __proto__: number }>>;
+              return selection;
+            }
+          )
+          .otherwise(() => 'no match');
+
+        expect(result).toStrictEqual({ ['__proto__']: 1 });
+        expect(Object.keys(result)).toEqual(['__proto__']);
+        expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+      });
+
+      it('should keep anonymous selections and ordinary keys working', () => {
+        const input = { a: 1, b: 2 } as { a: number; b: number };
+
+        const anonymous = match(input)
+          .with(
+            P.intersection({ a: P.select() }, { b: P.number }),
+            (selection) => {
+              type t = Expect<Equal<typeof selection, number>>;
+              return selection;
+            }
+          )
+          .otherwise(() => 'no match');
+        expect(anonymous).toBe(1);
+
+        const ordinary = match(input)
+          .with(
+            P.intersection({ a: P.select('x', P.number) }, { b: P.number }),
+            (selection) => {
+              type t = Expect<Equal<typeof selection, { x: number }>>;
+              return selection;
+            }
+          )
+          .otherwise(() => 'no match');
+        expect(ordinary).toEqual({ x: 1 });
+
+        const special = match(input)
+          .with(
+            P.intersection(
+              { a: P.select('__proto__', P.number) },
+              { b: P.number }
+            ),
+            (selection) => selection
+          )
+          .otherwise(() => 'no match');
+        expect(Object.keys(special)).toEqual(['__proto__']);
+        expect((special as any)['__proto__']).toBe(1);
+      });
+
+      it('should preserve __proto__ selections with array patterns inside intersections', () => {
+        const result = match([1, 2] as number[])
+          .with(
+            P.intersection(
+              P.array(P.select('__proto__', P.number)),
+              P.array(P.number)
+            ),
+            (selection) => {
+              type t = Expect<Equal<typeof selection, { __proto__: number[] }>>;
+              return selection;
+            }
+          )
+          .otherwise(() => 'no match');
+
+        expect(Object.prototype.hasOwnProperty.call(result, '__proto__')).toBe(
+          true
+        );
+        expect(Object.keys(result)).toEqual(['__proto__']);
+        expect((result as any)['__proto__']).toEqual([1, 2]);
+        expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+      });
+
+      it('should preserve __proto__ selections with optional patterns inside intersections', () => {
+        const result = match({ a: 1, b: 2 } as { a?: number; b: number })
+          .with(
+            P.intersection(
+              { a: P.optional(P.select('__proto__', P.number)) },
+              { b: P.number }
+            ),
+            (selection) => selection
+          )
+          .otherwise(() => 'no match');
+
+        expect(Object.prototype.hasOwnProperty.call(result, '__proto__')).toBe(
+          true
+        );
+        expect(Object.keys(result)).toEqual(['__proto__']);
+        expect((result as any)['__proto__']).toBe(1);
+        expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+      });
+
+      it('should not pollute Object.prototype', () => {
+        const before = Object.getOwnPropertyNames(Object.prototype);
+        const input = { a: 1, b: 2 } as { a: number; b: number };
+
+        const result = match(input)
+          .with(
+            P.intersection({ a: P.select('__proto__') }, { b: P.number }),
+            (selection) => selection
+          )
+          .otherwise(() => 'no match');
+        expect(Object.keys(result)).toEqual(['__proto__']);
+
+        for (const key of inheritedMemberKeys) {
+          match(input)
+            .with(
+              P.intersection({ a: P.select(key) }, { b: P.number }),
+              () => null
+            )
+            .otherwise(() => null);
+        }
+
+        expect(Object.getOwnPropertyNames(Object.prototype)).toEqual(before);
+        expect(({} as any).__proto__).toBe(Object.prototype);
+      });
+    });
   });
 
   describe('composition', () => {

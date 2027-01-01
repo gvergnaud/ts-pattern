@@ -208,4 +208,157 @@ describe('optional', () => {
       'Bonjour',
     ]);
   });
+
+  describe('P.optional selection key safety (#422)', () => {
+    const inheritedMemberKeys = [
+      '__proto__',
+      'constructor',
+      'toString',
+      'valueOf',
+      'hasOwnProperty',
+    ];
+
+    it('should preserve inherited-member key selections on defined values', () => {
+      for (const key of inheritedMemberKeys) {
+        const result = match({ a: 1 } as { a?: number })
+          .with({ a: P.optional(P.select(key)) }, (selection) => selection)
+          .otherwise(() => 'no match');
+
+        expect(Object.prototype.hasOwnProperty.call(result, key)).toBe(true);
+        expect(Object.keys(result)).toEqual([key]);
+        expect((result as any)[key]).toBe(1);
+        expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+      }
+    });
+
+    it('should preserve __proto__ selections on undefined values', () => {
+      const result = match({} as { a?: number })
+        .with(
+          { a: P.optional(P.select('__proto__', P.number)) },
+          (selection) => {
+            type t = Expect<
+              Equal<typeof selection, { __proto__: number | undefined }>
+            >;
+            return selection;
+          }
+        )
+        .otherwise(() => 'no match');
+
+      expect(Object.prototype.hasOwnProperty.call(result, '__proto__')).toBe(
+        true
+      );
+      expect(Object.keys(result)).toEqual(['__proto__']);
+      expect((result as any)['__proto__']).toBeUndefined();
+      expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+    });
+
+    it('should preserve __proto__ selections holding object values', () => {
+      const result = match({ a: { x: 1 } } as { a?: { x: number } })
+        .with(
+          { a: P.optional(P.select('__proto__')) },
+          (selection) => selection
+        )
+        .otherwise(() => 'no match');
+
+      expect(Object.prototype.hasOwnProperty.call(result, '__proto__')).toBe(
+        true
+      );
+      expect(Object.keys(result)).toEqual(['__proto__']);
+      expect((result as any)['__proto__']).toEqual({
+        x: 1,
+      });
+      expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+    });
+
+    it('should keep anonymous selections and ordinary keys working', () => {
+      const anonymous = match({ a: 1 } as { a?: number })
+        .with({ a: P.optional(P.select()) }, (selection) => {
+          type t = Expect<Equal<typeof selection, number | undefined>>;
+          return selection;
+        })
+        .otherwise(() => 'no match');
+      expect(anonymous).toBe(1);
+
+      const anonymousUndefined = match({} as { a?: number })
+        .with({ a: P.optional(P.select()) }, (selection) => selection)
+        .otherwise(() => 'no match');
+      expect(anonymousUndefined).toBeUndefined();
+
+      const ordinary = match({ a: 1 } as { a?: number })
+        .with({ a: P.optional(P.select('x', P.number)) }, (selection) => {
+          type t = Expect<Equal<typeof selection, { x: number | undefined }>>;
+          return selection;
+        })
+        .otherwise(() => 'no match');
+      expect(ordinary).toEqual({ x: 1 });
+
+      const special = match({ a: 1 } as { a?: number })
+        .with(
+          { a: P.optional(P.select('__proto__', P.number)) },
+          (selection) => selection
+        )
+        .otherwise(() => 'no match');
+      expect(Object.keys(special)).toEqual(['__proto__']);
+      expect((special as any)['__proto__']).toBe(1);
+    });
+
+    it('should preserve __proto__ selections with array patterns inside optional', () => {
+      const result = match([1, 2] as number[] | undefined)
+        .with(
+          P.optional(P.array(P.select('__proto__', P.number))),
+          (selection) => {
+            type t = Expect<
+              Equal<typeof selection, { __proto__: number[] | undefined }>
+            >;
+            return selection;
+          }
+        )
+        .otherwise(() => 'no match');
+
+      expect(Object.prototype.hasOwnProperty.call(result, '__proto__')).toBe(
+        true
+      );
+      expect(Object.keys(result)).toEqual(['__proto__']);
+      expect((result as any)['__proto__']).toEqual([1, 2]);
+      expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+
+      const undefinedResult = match(undefined as number[] | undefined)
+        .with(
+          P.optional(P.array(P.select('__proto__', P.number))),
+          (selection) => selection
+        )
+        .otherwise(() => 'no match');
+
+      expect(
+        Object.prototype.hasOwnProperty.call(undefinedResult, '__proto__')
+      ).toBe(true);
+      expect(Object.keys(undefinedResult)).toEqual(['__proto__']);
+      expect((undefinedResult as any)['__proto__']).toBeUndefined();
+    });
+
+    it('should not pollute Object.prototype', () => {
+      const before = Object.getOwnPropertyNames(Object.prototype);
+      const input = { a: 1 } as { a?: number };
+
+      const result = match(input)
+        .with(
+          { a: P.optional(P.select('__proto__')) },
+          (selection) => selection
+        )
+        .otherwise(() => 'no match');
+      expect(Object.keys(result)).toEqual(['__proto__']);
+
+      for (const key of inheritedMemberKeys) {
+        match(input)
+          .with({ a: P.optional(P.select(key)) }, () => null)
+          .otherwise(() => null);
+      }
+      match({} as { a?: number })
+        .with({ a: P.optional(P.select('__proto__')) }, () => null)
+        .otherwise(() => null);
+
+      expect(Object.getOwnPropertyNames(Object.prototype)).toEqual(before);
+      expect(({} as any).__proto__).toBe(Object.prototype);
+    });
+  });
 });
